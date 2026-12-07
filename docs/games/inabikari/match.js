@@ -51,14 +51,14 @@ const HOME = [
 ];
 const AWAY = [
   { id: 'nehan', pos: 'GK', no: 1, st: ST_(40, 60, 45, 74, 100), tech: 'kaminoashiura' },
-  { id: 'z2', name: '石動', pos: 'DF', no: 2, st: ST_(50, 60, 55, 60, 50) },
-  { id: 'z3', name: '真壁', pos: 'DF', no: 3, st: ST_(48, 64, 52, 62, 50) },
-  { id: 'z4', name: '鷹取', pos: 'DF', no: 4, st: ST_(50, 58, 60, 58, 50) },
-  { id: 'z5', name: '御影', pos: 'DF', no: 5, st: ST_(46, 60, 56, 60, 50) },
+  { id: 'z2', name: '石動', pos: 'DF', no: 2, st: ST_(42, 48, 46, 50, 50) },
+  { id: 'z3', name: '真壁', pos: 'DF', no: 3, st: ST_(40, 52, 44, 52, 50) },
+  { id: 'z4', name: '鷹取', pos: 'DF', no: 4, st: ST_(42, 46, 50, 48, 50) },
+  { id: 'z5', name: '御影', pos: 'DF', no: 5, st: ST_(38, 50, 46, 50, 50) },
   { id: 'nanzoin', pos: 'MF', no: 14, st: ST_(74, 58, 68, 55, 100), tech: 'hachiju' },
-  { id: 'z7', name: '久我', pos: 'MF', no: 7, st: ST_(56, 55, 62, 50, 50) },
-  { id: 'z8', name: '神楽', pos: 'MF', no: 8, st: ST_(58, 54, 60, 50, 50) },
-  { id: 'z6', name: '一条', pos: 'MF', no: 6, st: ST_(54, 56, 58, 52, 50) },
+  { id: 'z7', name: '久我', pos: 'MF', no: 7, st: ST_(48, 44, 52, 42, 50) },
+  { id: 'z8', name: '神楽', pos: 'MF', no: 8, st: ST_(50, 44, 50, 42, 50) },
+  { id: 'z6', name: '一条', pos: 'MF', no: 6, st: ST_(46, 46, 48, 44, 50) },
   { id: 'tsuhaguro', pos: 'FW', no: 10, st: ST_(80, 76, 55, 45, 90), tech: 'hachiju' },
   { id: 'sho', pos: 'FW', no: 11, st: ST_(70, 55, 70, 40, 90), tech: 'hachiju' },
 ];
@@ -301,7 +301,7 @@ export function createMatch(root) {
     if (p.tech) {
       const t = techById(p.tech);
       const [, cost] = TECH_POW[p.tech];
-      if (t && t.kind.startsWith(kind) && p.tp >= cost && rnd() < 0.55) return { k: 'tech', tech: p.tech, cost };
+      if (t && t.kind.startsWith(kind) && p.tp >= cost && rnd() < 0.35) return { k: 'tech', tech: p.tech, cost };
     }
     return CMDS[role][rnd() < 0.5 ? 0 : 1];
   }
@@ -329,8 +329,8 @@ export function createMatch(root) {
     if (atkC.k === 'tech') B.atk.tp -= atkC.cost;
     if (defC.k === 'tech') B.def.tp -= defC.cost;
     let a = power(B.atk, atkC), d = power(B.def, defC);
-    if (BEATS[atkC.k] === defC.k) a *= 1.25; // 読み勝ち
-    else if (atkC.k !== 'tech' && defC.k !== 'tech' && BEATS[atkC.k] !== defC.k) d *= 1.1; // 読み負け
+    // 読み合い: 読み勝った側が1.3倍（必殺技どうし・片方だけ必殺技のときは読み合いなし）
+    if (atkC.k !== 'tech' && defC.k !== 'tech') { if (BEATS[atkC.k] === defC.k) a *= 1.3; else d *= 1.3; }
     if (B.kind === 'shot') a *= clampN(1.25 - Math.abs(B.atk.z - attackZ(B.atk.side)) / 34, 0.55, 1.15);
     B.pow = [Math.round(a), Math.round(d)];
     B.result = { win: a >= d ? 'atk' : 'def', punch: defC.k === 'punch' };
@@ -411,7 +411,7 @@ export function createMatch(root) {
       const gz = p.side === 'home' ? PITCH.z1 - 1.2 : PITCH.z0 + 1.2;
       return [clampN(by.x, PITCH.goalX0 + 0.8, PITCH.goalX1 - 0.8), gz];
     }
-    const shiftZ = (by.z - PITCH.cz) * 0.55 + (attacking ? fwd * 3 : -fwd * 1);
+    const shiftZ = (by.z - PITCH.cz) * 0.6 + (attacking ? fwd * 5 : -fwd * 1.5);
     const shiftX = (by.x - PITCH.cx) * 0.3;
     return [clampN(p.base[0] + shiftX, PITCH.x0 + 1, PITCH.x1 - 1), clampN(p.base[1] + shiftZ, PITCH.z0 + 1.5, PITCH.z1 - 1.5)];
   }
@@ -463,7 +463,7 @@ export function createMatch(root) {
           if (moveTo(p, q.x, q.z, dt)) p.path.shift();
           continue;
         }
-        if (p === b.holder) { if (side === 'away') aiHolder(p, dt); else p.moving = false; continue; }
+        if (p === b.holder) { if (side === 'away') aiHolder(p, dt); else if (p.pos === 'GK') p.moving = false; else autoDribble(p, dt); continue; }
         if (chasers.includes(p)) {
           const tg = b.holder ?? b;
           moveTo(p, tg.x, tg.z, dt, b.holder ? (side === 'away' ? 0.75 : p === chasers[0] ? 0.9 : 0.75) : 1);
@@ -477,7 +477,7 @@ export function createMatch(root) {
           continue;
         }
         const [fx, fz] = formationSpot(p);
-        moveTo(p, fx, fz, dt, 0.7);
+        moveTo(p, fx, fz, dt, 0.8);
       }
     }
     stepBall(dt);
@@ -487,6 +487,13 @@ export function createMatch(root) {
       if (foe) startBattle({ kind: 'duel', atk: b.holder, def: foe });
     }
     animate(dt);
+  }
+  // 味方のボール持ち（矢印なし）: ゴールの方へゆっくり運ぶ。パス・シュートはタップで
+  function autoDribble(p, dt) {
+    const goalZ = attackZ(p.side);
+    if (Math.abs(p.z - goalZ) < 6) { p.moving = false; return; }
+    const tx = clampN(p.x + (PITCH.cx - p.x) * 0.3, PITCH.x0 + 2, PITCH.x1 - 2);
+    moveTo(p, tx, goalZ, dt, 0.6);
   }
   function aiHolder(p, dt) {
     const goalZ = attackZ(p.side);
