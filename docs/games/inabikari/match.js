@@ -10,9 +10,25 @@ import { TECHS, playTech, FRAME, drawFace, FACE_IDS } from './fx.js';
 import { MAPS3D, buildMap3D, drawMap3D, pickGround, projectPoint } from './world3d.js';
 import { Px, textSprite } from './px.js';
 
-// ピッチ（スタジアムのマップのマス座標）
-const PITCH = { x0: 3, x1: 27, z0: 4, z1: 42, cx: 15, cz: 23, goalX0: 12, goalX1: 18 };
-const HALF_SEC = 120; // 前後半それぞれ（実時間の秒）
+// ピッチ（試合用のスタジアムのマス座標）。選手の大きさに対して広く取る（本家に近い広さ）
+const PITCH = { x0: 4, x1: 36, z0: 5, z1: 55, cx: 20, cz: 30, goalX0: 17, goalX1: 23 };
+const HALF_SEC = 150; // 前後半それぞれ（実時間の秒）
+// 試合用のスタジアム: ピッチのまわりに観客席
+const MATCH_FIELD = (() => {
+  const W = 40, H = 60, rows = [];
+  for (let y = 0; y < H; y++) { let r = ''; for (let x = 0; x < W; x++) r += x < 3 || x >= W - 3 || y < 3 || y >= H - 3 ? 'c' : 'g'; rows.push(r); }
+  return {
+    id: 'match', name: '試合', tone: 'day', note: '', ground: rows, spots: [], start: [20, 30], bg: [0.55, 0.78, 0.95],
+    objs: [
+      ['stands', 0, 0, { w: W, h: 3 }], ['stands', 0, H - 3, { w: W, h: 3 }], ['stands', 0, 3, { w: 3, h: H - 6 }], ['stands', W - 3, 3, { w: 3, h: H - 6 }],
+      ['field', PITCH.x0, PITCH.z0, { w: PITCH.x1 - PITCH.x0, h: PITCH.z1 - PITCH.z0, grass: true }],
+      ['goal', PITCH.goalX0, PITCH.z0 - 1, { w: 6 }], ['goal', PITCH.goalX0, PITCH.z1 - 1, { w: 6, flip: true }],
+    ],
+    margin(mesh, M) { const st = MAPS3D.find((m) => m.base === 7).margin; st(mesh, M); },
+  };
+})();
+// もとの配置（横24×縦38のピッチ）を、広いピッチへ写す
+const toPitch = (x, z) => [PITCH.x0 + ((x - 3) * (PITCH.x1 - PITCH.x0)) / 24, PITCH.z0 + ((z - 4) * (PITCH.z1 - PITCH.z0)) / 38];
 const MATCH_MIN = 30; // 表示する試合の分（前後半それぞれ）
 
 // 選手の能力（キック・ボディ・スピード・ガード・TP）と必殺技
@@ -61,7 +77,7 @@ export function createMatch(root) {
   const TP = new Px(tctx);
   const octx = ov.getContext('2d');
   octx.imageSmoothingEnabled = false;
-  const stadium = buildMap3D(MAPS3D.find((m) => m.base === 7), MAPS);
+  const stadium = buildMap3D(MATCH_FIELD, MAPS);
   let G = null;
   let rnd = Math.random;
 
@@ -70,8 +86,8 @@ export function createMatch(root) {
     const counts = { GK: 0, DF: 0, MF: 0, FW: 0 };
     return list.map((p) => {
       const k = counts[p.pos]++;
-      const [bx, bz] = FORM[p.pos][k];
-      const base = side === 'home' ? [bx, bz] : [30 - bx, 46 - bz];
+      const [bx, bz] = toPitch(...FORM[p.pos][k]);
+      const base = side === 'home' ? [bx, bz] : [PITCH.x0 + PITCH.x1 - bx, PITCH.z0 + PITCH.z1 - bz];
       const look = LOOKS[p.id] ? { ...LOOKS[p.id] } : mobLook('zenno', p.no);
       if (side === 'home') look.team = p.pos === 'GK' ? 'amaguriGK' : 'amaguri';
       else look.team = p.pos === 'GK' ? 'zennoGK' : 'zenno';
@@ -91,7 +107,7 @@ export function createMatch(root) {
     for (const p of all()) { p.x = p.base[0]; p.z = p.base[1] + (p.side === 'home' ? 2 : -2); p.path = []; p.stun = 0; p.moving = false; }
     const fws = team(side).filter((p) => p.pos === 'FW');
     fws[0].x = PITCH.cx; fws[0].z = PITCH.cz + (side === 'home' ? 0.6 : -0.6);
-    fws[1].x = PITCH.cx + 2.2; fws[1].z = PITCH.cz + (side === 'home' ? 0.4 : -0.4);
+    fws[1].x = PITCH.cx + 2.6; fws[1].z = PITCH.cz + (side === 'home' ? 0.4 : -0.4);
     give(fws[0]);
     // ボールを蹴るまで時間は止まったまま（相手も動かない）
     G.phase = 'kickoff'; G.kickSide = side; G.kickWait = 1.4;
@@ -174,7 +190,7 @@ export function createMatch(root) {
     const lead = 0.6;
     const tx = to.x + Math.sign(to.x - from.x) * 0, tz = to.z + (to.side === 'home' ? -lead : lead);
     const d = Math.hypot(tx - from.x, tz - from.z);
-    const sp = Math.min(13, 6 + d * 0.5);
+    const sp = Math.min(9, 4.2 + d * 0.3);
     b.holder = null; b.x = from.x; b.z = from.z;
     b.vx = ((tx - from.x) / d) * sp; b.vz = ((tz - from.z) / d) * sp; b.vy = d > 9 ? 3 : 0.8; b.y = 0.2;
     b.lastSide = from.side; b.kickT = 0.25; b.target = to;
@@ -273,7 +289,7 @@ export function createMatch(root) {
     let a = power(B.atk, atkC), d = power(B.def, defC);
     if (BEATS[atkC.k] === defC.k) a *= 1.25; // 読み勝ち
     else if (atkC.k !== 'tech' && defC.k !== 'tech' && BEATS[atkC.k] !== defC.k) d *= 1.1; // 読み負け
-    if (B.kind === 'shot') a *= clampN(1.25 - Math.abs(B.atk.z - attackZ(B.atk.side)) / 28, 0.55, 1.15);
+    if (B.kind === 'shot') a *= clampN(1.25 - Math.abs(B.atk.z - attackZ(B.atk.side)) / 34, 0.55, 1.15);
     B.pow = [Math.round(a), Math.round(d)];
     B.result = { win: a >= d ? 'atk' : 'def', punch: defC.k === 'punch' };
     // 演出: 負けた側の必殺技はカットインだけ、勝った側の必殺技は最後まで
@@ -299,7 +315,7 @@ export function createMatch(root) {
     const B = G.battle;
     const win = B.result.win;
     G.phase = 'play';
-    G.cool = 2.2;
+    G.cool = 2.5;
     if (B.kind === 'shot') {
       // ボールをゴールへ飛ばし、着いたら決まる／止める
       const gz = attackZ(B.atk.side);
@@ -307,12 +323,12 @@ export function createMatch(root) {
       G.ball.holder = null;
       G.phase = 'flight';
     } else if (win === 'atk') {
-      B.def.stun = 1.6;
-      B.atk.dash = 0.8; B.atk.safe = 2.4; // 抜いた直後はしばらく次の相手とぶつからない
+      B.def.stun = 3.2; // 負けた選手は点滅して動けない
+      B.atk.dash = 1.0; B.atk.safe = 3.5; // 抜いた直後はしばらく次の相手とぶつからない
       show(B.atkC.k === 'tech' ? '抜いた！' : 'かわした！', 0.8, false);
     } else {
       give(B.def);
-      B.atk.stun = 1.6; B.def.safe = 2.0;
+      B.atk.stun = 3.2; B.def.safe = 3.0;
       if (B.def.side === 'home') G.ctrl = B.def;
       show(B.defC.k === 'tech' ? '奪った！' : 'カット！', 0.8, false);
     }
@@ -332,7 +348,7 @@ export function createMatch(root) {
   }
 
   // --- 動き ---
-  function speedOf(p) { return (2.4 + (p.st.speed / 100) * 2.4) * (p.dash > 0 ? 1.5 : 1); }
+  function speedOf(p) { return (1.4 + (p.st.speed / 100) * 1.3) * (p.dash > 0 ? 1.35 : 1); }
   function moveTo(p, tx, tz, dt, k = 1) {
     const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
     if (d < 0.05) { p.moving = false; return true; }
@@ -407,7 +423,7 @@ export function createMatch(root) {
         if (p === b.holder) { if (side === 'away') aiHolder(p, dt); else p.moving = false; continue; }
         if (chasers.includes(p) && (side === 'away' || p === G.ctrl || !b.holder)) {
           const tg = b.holder ?? b;
-          moveTo(p, tg.x, tg.z, dt, b.holder ? (side === 'away' ? 0.8 : 1) : 1);
+          moveTo(p, tg.x, tg.z, dt, b.holder ? (side === 'away' ? 0.75 : 1) : 1);
           continue;
         }
         // パスの受け手はボールへ寄る
@@ -427,12 +443,12 @@ export function createMatch(root) {
   function aiHolder(p, dt) {
     const goalZ = attackZ(p.side);
     // シュートが届く所まで来たら打つ
-    if (Math.abs(p.z - goalZ) < 10 && Math.abs(p.x - PITCH.cx) < 8 && G.cool <= 0) { requestShot(p, PITCH.cx + (rnd() - 0.5) * 4); return; }
+    if (Math.abs(p.z - goalZ) < 12 && Math.abs(p.x - PITCH.cx) < 9 && G.cool <= 0) { requestShot(p, PITCH.cx + (rnd() - 0.5) * 4); return; }
     // 近くに相手がいたら、ときどきパス
     const near = Math.min(...G.home.map((o) => mdist(o, p)));
     if (near < 2.2 && rnd() < dt * 0.9) { const m = bestMate(p); if (m) { pass(p, m); return; } }
-    const tx = clampN(PITCH.cx + (p.x - PITCH.cx) * 0.7 + Math.sin(G.time * 0.7 + p.no) * 2, PITCH.x0 + 2, PITCH.x1 - 2);
-    moveTo(p, tx, goalZ, dt, 0.85);
+    const tx = clampN(PITCH.cx + (p.x - PITCH.cx) * 0.7 + Math.sin(G.time * 0.5 + p.no) * 3, PITCH.x0 + 2, PITCH.x1 - 2);
+    moveTo(p, tx, goalZ, dt, 0.8);
   }
   function stepBall(dt) {
     const b = G.ball;
@@ -512,7 +528,8 @@ export function createMatch(root) {
   function draw() {
     if (!G) return;
     const b = G.ball;
-    const people = all().map((p) => ({ x: p.x * T, y: p.z * T, L: p.L, dir: p.dir, pose: p.moving ? 'walk' : (p === b.holder && p.pos === 'GK' ? 'catch' : 'stand'), f: p.f }));
+    const blink = Math.floor(performance.now() / 110) % 2 === 0;
+    const people = all().filter((p) => !(p.stun > 0 && blink)).map((p) => ({ x: p.x * T, y: p.z * T, L: p.L, dir: p.dir, pose: p.moving ? 'walk' : (p === b.holder && p.pos === 'GK' ? 'catch' : 'stand'), f: p.f }));
     const focus = { x: b.x * T, y: (b.z + 1.2) * T };
     drawMap3D(gl, stadium, people, { focus, extras: [{ cv: ballCv, x: b.x, z: b.z, y: b.y, shadow: 0.5 }] });
     drawOverlay();
