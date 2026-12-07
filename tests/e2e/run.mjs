@@ -928,6 +928,10 @@ await step('イナビカリ α版: 7本目から起動 → 3Dのマップで引�
   await page.touchscreen.tap(mov.x + (sp[0] / 240) * mov.w, mov.y + (sp[1] / 360) * mov.h);
   const ps = await page.evaluate(() => { const S = window.__match.state; return { phase: S.phase, held: !!S.ball.holder, to: S.ball.target?.side, arrows: S.home.filter((p) => p.path.length).length }; });
   assert.deepEqual(ps, { phase: 'play', held: false, to: 'home', arrows: 0 }, 'タップはパス（矢印は出ない） ' + JSON.stringify(ps));
+  // 相手が最後に触ったボールが横から出る → 味方のスローイン（投げるまで止まる）
+  await page.evaluate(() => { const b = window.__match.state.ball; b.holder = null; b.x = 4.4; b.z = 30; b.vx = -6; b.vz = 0; b.lastSide = 'away'; b.kickT = 1; });
+  await page.waitForFunction(() => window.__match.state.restart === 'throw', { timeout: 3000 });
+  assert.equal(await page.evaluate(() => { const S = window.__match.state; return S.phase + ':' + S.ball.holder?.side; }), 'kickoff:home', 'スローインで止まる');
   await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.tap('header .back')]);
   await page.tap('#views [data-view="cards"]');
 });
