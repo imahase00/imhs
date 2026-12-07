@@ -20,7 +20,9 @@ await sleep(1200); await shot('room-talk');
 await P.advance();
 await P.go(4, 1); console.log('look', await P.state());
 await P.go(3, 12); await shot('town'); console.log(await P.state());
-await P.go(0, 6); console.log(await P.state()); await shot('school');
+await P.tapCell(0, 6); await page.waitForFunction(() => window.__ib.msg?.who === 'oba', { timeout: 20000 }); await shot('oba'); await P.advance(); await P.idle(); console.log(await P.state());
+await P.go(15, 8); console.log(await P.state()); await shot('classroom-am');
+await P.go(3, 9); console.log(await P.state()); await shot('school');
 const members = ['kikuchi', 'iwayama', 'dewa', 'kagemura', 'kotouge', 'kobayashi', 'kurusu', 'noda', 'kudo', 'wanaka'];
 for (const w of members) {
   const a = (await P.ib(() => window.__ib.actors)).find((q) => q.who === w);
@@ -31,8 +33,10 @@ for (const w of members) {
 }
 await P.advance(); console.log(await P.state()); await shot('after-members');
 await P.go(15, 31); console.log(await P.state());
-await P.tapCell(31, 18); await page.waitForFunction(() => window.__ib.msg?.who === 'yoneno', { timeout: 20000 }); await shot('river-event'); await P.advance(); await P.idle(); console.log(await P.state()); await shot('riverbank');
-await P.tapCell(33, 23); await page.waitForFunction(() => window.__ib.msg?.who === 'yoneno', { timeout: 20000 }); await shot('park-event'); await P.advance(); await P.idle(); console.log(await P.state()); await shot('park');
+await P.go(31, 18); console.log(await P.state()); await shot('riverbank');
+await P.tapCell(14, 13); await page.waitForFunction(() => window.__ib.msg?.who === 'yoneno', { timeout: 20000 }); await shot('river-event'); await P.advance(); await P.idle(); console.log(await P.state());
+await P.go(33, 23); console.log(await P.state()); await shot('park');
+await P.tapCell(21, 5); await page.waitForFunction(() => window.__ib.msg?.who === 'yoneno', { timeout: 20000 }); await P.ib(() => document.querySelector('#game').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))); await P.ib(() => document.querySelector('#game').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))); await page.waitForFunction(() => window.__ib.msg?.kind === 'say', { timeout: 20000 }); await shot('park-event'); await P.advance(); await P.idle(); console.log(await P.state());
 await P.go(13, 17); await shot('night-river'); await P.go(0, 23); await P.go(3, 15); console.log(await P.state());
 await P.go(9, 5); console.log(await P.state()); await shot('classroom');
 console.log(await P.ib(() => window.__ib.save));

@@ -367,7 +367,7 @@ function fatal(title, text) {
 }
 
 // --- ループ ---
-let last = performance.now();
+let last = performance.now(), ambT = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
@@ -383,6 +383,9 @@ function frame(now) {
     if (msg.shown >= [...msg.text].length + (msg.kind === 'think' ? 2 : 0)) msg.done = true;
   }
   if (toast) { toast.t -= dt; if (toast.t <= 0) toast = null; }
+  // その場所で聞こえる音（河川敷のボールを蹴る音など）
+  const amb = mode === 'field' && !busy && !msg && step().ambient?.[field.place];
+  if (amb) { ambT -= dt; if (ambT <= 0) { sfx(amb); ambT = 2.6; } } else ambT = 0.8;
   drawTop();
   drawScene(dt);
   requestAnimationFrame(frame);

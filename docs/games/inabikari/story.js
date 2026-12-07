@@ -20,6 +20,9 @@ export const CAST = {
   mother: { name: '母', face: null },
   teacher: { name: '先生', face: null },
   oba: { name: '八百屋のおばちゃん', face: null },
+  student1: { name: 'クラスメイト', face: null },
+  student2: { name: 'クラスメイト', face: null },
+  student3: { name: 'クラスメイト', face: null },
 };
 // 2年生と1年生（部員）
 export const MEMBERS = ['kikuchi', 'iwayama', 'dewa', 'kagemura', 'kotouge', 'kobayashi', 'kurusu', 'noda', 'kudo', 'wanaka'];
@@ -28,6 +31,9 @@ export const MEMBERS = ['kikuchi', 'iwayama', 'dewa', 'kagemura', 'kotouge', 'ko
 export const EXTRA_LOOKS = {
   teacher: { hair: '#3a3036', style: 'neat', skin: 'light', team: 'suit', adult: true },
   oba: { hair: '#8a8088', style: 'long', skin: 'light', team: 'casual', adult: true },
+  student1: { hair: '#2a2228', style: 'short', skin: 'light', team: 'student' },
+  student2: { hair: '#4a3022', style: 'long', skin: 'light', team: 'student' },
+  student3: { hair: '#1c1a22', style: 'pony', skin: 'light', team: 'student' },
 };
 
 // --- 場所: MAPS3D の番号と、時間帯ごとの空の色 ---
@@ -62,6 +68,12 @@ export const LINKS = [
 
 // --- 調べられる物（look）。場面に関係なくいつでも調べられる ---
 export const LOOKS_AT = {
+  park: [
+    { at: [21, 5], area: [19, 2, 4, 4], label: 'タイヤ', say: [{ think: 'yoneno', t: '毎日の特訓に使うタイヤ。ボロボロやけど、まだまだいける' }] },
+  ],
+  classroom: [
+    { at: [3, 9], label: '剛の席', say: [{ think: 'yoneno', t: '窓ぎわの、俺の席。グラウンドがよう見える' }] },
+  ],
   room: [
     { at: [4, 1], area: [3, 0, 3, 2], label: '机', say: [{ think: 'yoneno', t: '『カミナリ杯 優勝までの道』……一ページ目しか書いとらん' }] },
     { at: [6, 0], label: 'ポスター', say: [{ think: 'yoneno', t: '去年のカミナリ杯の決勝。全能学園と、江戸川青洲……' }] },
@@ -91,22 +103,48 @@ export const STEPS = {
     },
     leave: { 'town': { step: 'd1_town' } },
   },
-  // 1-2 通学路
+  // 1-2 通学路。八百屋のおばちゃんとの会話は、学校へ向かう出口の前（おばちゃんが見える所）で
   d1_town: {
     day: '1日目 朝', goal: '甘栗中へ行く', target: ['town', 0, 6], tone: { room: 'day', town: 'day' },
     actors: { town: [{ who: 'oba', x: 2, y: 4, dir: 'down', talk: [{ say: 'oba', t: '気をつけて行きんしゃいよ〜' }] }] },
-    enter: {
-      town: [
-        { sys: '上の画面の地図の ★ が行き先、● が自分です。いつでも目的を確認できます。' },
-        { say: 'oba', t: '剛くん、今日も朝から走りよるね。サッカー部、がんばりよる？' },
-        { say: 'yoneno', t: 'おう！ 今年こそは一回戦突破するけん！' },
-        { say: 'oba', t: 'そげん言うて、去年も負けとったやん' },
-        { say: 'yoneno', t: '……今年は違うっちゃ！' },
-      ],
-    },
+    enter: { town: [{ sys: '上の画面の地図の ★ が行き先、赤い印が自分です。目的もいつでも見られます。' }] },
     lock: { '剛の家': '学校に遅れるばい！', '河川敷へ': '学校はそっちやない！' },
     leave: {
       school: [
+        { say: 'oba', t: '剛くん、今日も朝から走りよるね。サッカー部、がんばりよる？' },
+        { say: 'yoneno', t: 'おう！ 今年こそは一回戦突破するけん！' },
+        { say: 'oba', t: 'そげん言うて、去年も負けとったやん' },
+        { say: 'yoneno', t: '……今年は違うっちゃ！', face: 'yoneno-shout' },
+        { step: 'd1_school' },
+      ],
+    },
+  },
+  // 学校に着いたら、教室の自分の席へ
+  d1_school: {
+    day: '1日目 朝', goal: '教室の自分の席に着く', target: ['classroom', 3, 9], tone: { town: 'day', school: 'day', classroom: 'day' },
+    actors: {
+      school: [{ who: 'student1', x: 12, y: 10, dir: 'up' }, { who: 'student2', x: 19, y: 9, dir: 'left' }],
+      classroom: [
+        { who: 'teacher', x: 9, y: 4, dir: 'down' }, { who: 'kikuchi', x: 4, y: 8, dir: 'left' },
+        { who: 'student1', x: 7, y: 6, dir: 'up' }, { who: 'student2', x: 11, y: 8, dir: 'up' }, { who: 'student3', x: 13, y: 6, dir: 'up' },
+      ],
+    },
+    talk: {
+      student1: [{ say: 'student1', t: 'おはよー、米野。今日も朝からボール持っとるやん' }],
+      student2: [{ say: 'student2', t: '一時間目、数学の小テストやって。最悪〜' }],
+      student3: [{ say: 'student3', t: '米野くんって、ほんとサッカー好きやね' }],
+      teacher: [{ say: 'teacher', t: '米野、早よ席に着け。ホームルーム始めるぞ' }],
+      kikuchi: [{ say: 'kikuchi', t: 'おはよ、剛。今日もギリギリやったね' }, { say: 'yoneno', t: '母ちゃんの声で起きたけん、セーフたい！' }],
+    },
+    lock: { '通学路へ': '学校に来たっちゃけん、教室に行かな', '部室': '部活は放課後たい' },
+    lookOverride: {
+      '剛の席': [
+        { think: 'yoneno', t: 'よし、間に合った！' },
+        { fade: 'out' }, { caption: '〜授業中〜' }, { fade: 'in' },
+        { say: 'teacher', t: '……で、この式を、ここに入れると……米野、聞いとるか？' },
+        { say: 'yoneno', t: 'は、はい！ 聞いとります！', face: 'yoneno-shout' },
+        { think: 'yoneno', t: '早よ放課後にならんかな……。今日は新しいキャッチの練習、試したいっちゃん' },
+        { say: 'teacher', t: '……はあ。おまえは本当に、サッカーのことしか頭にないな' },
         { fade: 'out' }, { caption: '〜放課後〜' }, { step: 'd1_members' }, { warp: ['school', 4, 17, 'down'] }, { fade: 'in' },
         { think: 'yoneno', t: 'よーし、部活ばい！ まずはみんなに声かけるか' },
       ],
@@ -163,10 +201,14 @@ export const STEPS = {
   },
   // 1-4 夕方・河川敷へ（若杉との出会い）
   d1_toPark: {
-    day: '1日目 夕方', goal: '公園で特訓する（河川敷を通って）', target: ['town', 31, 18], tone: { school: 'evening', town: 'evening', riverbank: 'evening' },
-    lock: { '剛の家': '特訓が先たい！', '教室': 'もう放課後たい', '部室': 'もう片付けた' },
-    leave: {
-      riverbank: [
+    day: '1日目 夕方', goal: '公園で特訓する（河川敷を通って）', target: ['riverbank', 14, 13], tone: { school: 'evening', town: 'evening', riverbank: 'evening' },
+    lock: { '剛の家': '特訓が先たい！', '教室': 'もう放課後たい', '部室': 'もう片付けた', '公園へ': 'あいつ、何者や……？ ちょっと声かけてみよ' },
+    // 河川敷に着くと、広場で白髪の少年がひとりでボールを蹴っている（ドンッという音が聞こえる）
+    actors: { riverbank: [{ who: 'boy', x: 14, y: 13, dir: 'up' }] },
+    ambient: { riverbank: 'kick' },
+    enter: { riverbank: [{ think: 'yoneno', t: 'なんや、今のすごか音……？ 広場の方からや' }] },
+    talk: {
+      boy: [
         { bg: 'riverbank', actors: [{ who: 'boy', x: 172, y: 262, dir: 'left' }, { who: 'yoneno', x: 212, y: 336, dir: 'up' }] },
         { sfx: 'kick' }, { anim: 'boyShot' },
         { say: 'yoneno', t: 'な、なんちゅうシュートや……！', face: 'yoneno-shout' },
@@ -183,10 +225,12 @@ export const STEPS = {
     },
   },
   d1_park: {
-    day: '1日目 夕方', goal: '公園で特訓する', target: ['riverbank', 33, 23], tone: { town: 'evening', riverbank: 'evening', park: 'night' },
-    lock: { '通学路へ': '特訓が先たい！' },
-    leave: {
-      park: [
+    day: '1日目 夕方', goal: '公園で特訓する', target: ['park', 21, 6], tone: { town: 'evening', riverbank: 'evening', park: 'night' },
+    lock: { '通学路へ': '特訓が先たい！', '河川敷へ': '特訓が先たい！' },
+    // 公園の隅の吊るしたタイヤを調べると特訓
+    lookOverride: {
+      'タイヤ': [
+        { think: 'yoneno', t: 'よし、今日もやるか！' },
         { bg: 'park', actors: [{ who: 'yoneno', x: 116, y: 290, dir: 'up' }] },
         { anim: 'tireTraining' },
         { say: 'yoneno', t: 'まだまだ……！ こげなボール止められんで、全国で通用するわけなかろうが！', face: 'yoneno-shout' },
