@@ -281,8 +281,8 @@ export const STEPS = {
         { say: 'teacher', t: '米野、うるさい' },
         { say: 'wakasugi', t: '……' },
         { think: 'yoneno', t: '同じクラス……！ これは運命ばい！' },
-        { say: 'teacher', t: '若杉の席は……米野の後ろが空いとるな。あそこに座りなさい' },
-        { move: 'wakasugi', to: [4, 11], speed: 2.4 }, { turn: 'wakasugi', dir: 'up' },
+        { say: 'teacher', t: '若杉の席は……米野の隣が空いとるな。あそこに座りなさい' },
+        { move: 'wakasugi', to: [6, 9], speed: 2.4 }, { turn: 'wakasugi', dir: 'up' },
         { move: 'kikuchi', to: [4, 9], speed: 2 }, { turn: 'kikuchi', dir: 'left' },
         { say: 'kikuchi', t: '剛、知り合い？' },
         { say: 'yoneno', t: '昨日、河川敷ですごかシュート打っとったと！ あいつ、絶対サッカーやっとった！' },
@@ -293,10 +293,10 @@ export const STEPS = {
   },
   // 2-2 若杉を誘う（1回目・昼休みの教室）
   d2_lunch: {
-    day: '2日目 昼休み', goal: '若杉をサッカー部に誘う', target: ['classroom', 4, 11], tone: { classroom: 'day', school: 'day' },
+    day: '2日目 昼休み', goal: '若杉をサッカー部に誘う', target: ['classroom', 6, 9], tone: { classroom: 'day', school: 'day' },
     actors: {
       classroom: [
-        { who: 'wakasugi', x: 4, y: 11, dir: 'left' }, { who: 'kikuchi', x: 6, y: 8, dir: 'down' },
+        { who: 'wakasugi', x: 6, y: 9, dir: 'left' }, { who: 'kikuchi', x: 4, y: 6, dir: 'down' },
         { who: 'student1', x: 12, y: 4, dir: 'down' }, { who: 'student2', x: 13, y: 10, dir: 'left' }, { who: 'student3', x: 12, y: 10, dir: 'right' },
       ],
     },
@@ -319,8 +319,8 @@ export const STEPS = {
   },
   // 2回目（放課後・校舎前）。帰ろうとしている若杉に声をかける
   d2_after: {
-    day: '2日目 放課後', goal: '帰ろうとしている若杉に声をかける', target: ['school', 21, 11], tone: { school: 'day', classroom: 'day' },
-    actors: { school: [{ who: 'wakasugi', x: 21, y: 11, dir: 'down' }, { who: 'student2', x: 11, y: 10, dir: 'right' }, { who: 'imhs', x: 22, y: 9, dir: 'down' }] },
+    day: '2日目 放課後', goal: '帰ろうとしている若杉に声をかける', target: ['school', 18, 10], tone: { school: 'day', classroom: 'day' },
+    actors: { school: [{ who: 'wakasugi', x: 18, y: 10, dir: 'down' }, { who: 'student2', x: 11, y: 10, dir: 'right' }, { who: 'imhs', x: 22, y: 9, dir: 'down' }] },
     talk: {
       student2: [{ say: 'student2', t: '米野くん、また若杉くん誘うと？ がんばるね〜' }],
       imhs: [{ say: 'imhs', t: 'こんにちは。熱心ですね。……あの転校生、いい目をしています' }],

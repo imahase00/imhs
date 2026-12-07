@@ -31,9 +31,9 @@ async function day2() {
   await P.tapCell(3, 9); await page.waitForFunction(() => window.__ib.msg?.who === 'teacher', { timeout: 20000 });
   for (let i = 0; i < 4; i++) { await P.ib(() => document.querySelector('#game').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))); await sleep(400); }
   await sleep(1500); await shot('d2-transfer');
-  await P.advance(); console.log(await P.state()); await shot('d2-lunch');
-  await P.go(4, 11); console.log(await P.state()); await shot('d2-after');
-  await P.go(21, 11); console.log(await P.state());
+  await P.advance(); console.log(await P.state()); await sleep(600); await shot('d2-lunch');
+  await P.go(6, 9); console.log(await P.state()); await shot('d2-after');
+  await P.go(18, 10); console.log(await P.state());
   await P.go(15, 31); await P.go(31, 18); console.log(await P.state());
   await P.tapCell(14, 13); await P.until(() => window.__ib.msg?.who === 'kikuchi'); await sleep(800); await shot('d2-kikuchi');
   await P.advance(); console.log(await P.state());
