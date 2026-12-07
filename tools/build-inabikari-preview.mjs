@@ -1,8 +1,8 @@
-// イナビカリ: マップと必殺技の演出を確認する1枚のHTMLを作る
-// 使い方: node tools/build-inabikari-preview.mjs  → plans/inabikari/preview.html
+// イナビカリ: マップと必殺技の演出を確認する1枚のHTMLを作る。あわせてゲームで使う文字だけのフォントを作る
+// 使い方: node tools/build-inabikari-preview.mjs  → plans/inabikari/preview.html と docs/games/inabikari/font/ib.woff
 // ゲーム本体と同じ部品（docs/games/inabikari/*.js）をそのまま1枚にまとめる。
 // 顔の絵とフォント（DotGothic16、使う文字だけ）もHTMLの中に入れるので、ファイル1つで開ける。
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +12,8 @@ const SRC = join(ROOT, 'docs/games/inabikari');
 const FILES = ['px.js', 'sprites.js', 'maps.js', 'gl3d.js', 'world3d.js', 'fx.js', 'match.js', 'preview.js'];
 const FONT = join(ROOT, 'tools/fonts/DotGothic16-Regular.ttf'); // 原本（OFL）。使う文字だけをHTMLに入れる
 const OUT = join(ROOT, 'plans/inabikari/preview.html');
-const OUT_DOCS = join(SRC, 'index.html'); // 公開用（ランチャーの「イナビカリ α版」）
+const OUT_FONT = join(SRC, 'font/ib.woff'); // ゲーム本体（docs/games/inabikari/index.html）が使うフォント
+const GAME_FILES = readdirSync(SRC).filter((f) => f.endsWith('.js') || f.endsWith('.html'));
 
 // 1枚にまとめると、ファイルをまたいで同じ名前があるとぶつかるので先に調べる
 const seen = new Map();
@@ -133,11 +134,10 @@ aside button small { display:block; color:var(--sub); font-size:11px; }
 ${js}
 </script></body></html>`;
 
-// 使う文字だけのフォント（woff）
-const chars = new Set(html('') + js);
-let fontUrl = '';
-if (existsSync(FONT)) {
-  const text = [...chars].filter((c) => c.codePointAt(0) >= 32).join('');
+// 使う文字だけのフォント（woff）。英数字と記号はいつも入れる
+const ASCII = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join('');
+function subset(src) {
+  const text = [...new Set(src + ASCII)].filter((c) => c.codePointAt(0) >= 32).join('');
   const py = `
 import sys, base64, io
 from fontTools import subset
@@ -148,9 +148,14 @@ s = subset.Subsetter(o); s.populate(text=sys.stdin.buffer.read().decode('utf-8')
 b = io.BytesIO(); f.flavor = 'woff'; f.save(b)
 sys.stdout.write(base64.b64encode(b.getvalue()).decode())
 `;
-  const b64 = execFileSync('python', ['-c', py, FONT], { input: text, maxBuffer: 64 << 20 }).toString();
-  fontUrl = `data:font/woff;base64,${b64}`;
+  return execFileSync('python', ['-c', py, FONT], { input: text, maxBuffer: 64 << 20 }).toString();
+}
+let fontUrl = '';
+if (existsSync(FONT)) {
+  fontUrl = `data:font/woff;base64,${subset(html('') + js)}`;
+  const game = GAME_FILES.map((f) => readFileSync(join(SRC, f), 'utf8')).join('');
+  writeFileSync(OUT_FONT, Buffer.from(subset(game), 'base64'));
+  console.log('wrote', OUT_FONT, Math.round(readFileSync(OUT_FONT).length / 1024), 'KB');
 }
 writeFileSync(OUT, html(fontUrl));
-writeFileSync(OUT_DOCS, html(fontUrl, true));
 console.log('wrote', OUT, Math.round(readFileSync(OUT).length / 1024), 'KB');

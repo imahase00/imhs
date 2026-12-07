@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { launch, OUT, ROOT, IPHONE16, PC, sleep } from './helpers.mjs';
 import { playTurn } from './puztre-helpers.mjs';
+import { player } from './ib-play.mjs';
+import { pathToFileURL } from 'node:url';
 import { startServer } from '../../tools/serve.mjs';
 import * as R from '../../docs/games/merge-journey/rules.js';
 import * as S from '../../docs/games/merge-journey/save-schema.js';
@@ -880,26 +882,39 @@ await step('パズトレ: 一覧の6本目から起動 → 導入 → 密林の�
   await page.tap('#views [data-view="cards"]');
 });
 
-await step('イナビカリ α版: 7本目から起動 → 3Dのマップで引っぱって歩く → 必殺技の演出 → 試合デモでドリブルとコマンド → ランチャーへ戻る', async () => {
+await step('イナビカリ α版: 7本目から起動 → タイトル → はじめから → 会話を進めて部屋を出る → 町で会話 → 再読み込みでつづきから → 必殺技と試合デモ（確認ページ）', async () => {
   await page.goto(URL0, { waitUntil: 'networkidle0' });
   await page.tap('#views [data-view="grid"]');
   await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.tap('#grid [data-play="inabikari"]')]);
+  await page.waitForFunction(() => window.__ib?.mode === 'title', { timeout: 15000 });
+  assert.equal(await page.$$eval('#ui button', (b) => b.length), 1, '初回は「はじめから」だけ');
+  await page.tap('#ui button');
+  const P = player(page);
+  await page.waitForFunction(() => window.__ib.msg, { timeout: 5000 });
+  assert.equal(await page.evaluate(() => window.__ib.msg.who), 'mother');
+  await P.advance();
+  assert.equal(await page.evaluate(() => window.__ib.save.step), 'd1_room');
+  await P.go(3, 12);
+  assert.deepEqual(await P.state(), { place: 'town', cell: [3, 17], step: 'd1_town' }, '部屋を出ると通学路');
+  await page.screenshot({ path: join(OUT, 'e2e-inabikari-town.png') });
+  // 保存されていて、つづきから町で再開できる
+  await page.waitForFunction(() => !window.__ib.busy, { timeout: 5000 });
+  await sleep(500);
+  await page.reload({ waitUntil: 'networkidle0' });
+  await page.waitForFunction(() => window.__ib?.mode === 'title', { timeout: 15000 });
+  assert.match(await page.$eval('#ui button', (b) => b.textContent), /つづきから.*1日目 朝・通学路/);
+  await page.tap('#ui button');
+  await page.waitForFunction(() => window.__ib.mode === 'field', { timeout: 5000 });
+  await sleep(600);
+  assert.deepEqual(await P.state(), { place: 'town', cell: [3, 17], step: 'd1_town' });
+  assert.equal(await page.evaluate(() => window.__ib.busy), false, '見た会話はくり返さない');
+  await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.tap('#game .back')]);
+  // 必殺技と試合デモは確認ページで
+  await page.goto(pathToFileURL(join(ROOT, 'plans/inabikari/preview.html')).href);
   await page.waitForSelector('#map-gl');
-  await sleep(800);
-  const box = await page.$eval('#map-overlay', (c) => { const r = c.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height * 0.7 }; });
-  const before = await page.$eval('#map-gl', (c) => c.toDataURL().length);
-  await page.touchscreen.touchStart(box.x, box.y);
-  for (let i = 1; i <= 8; i++) { await page.touchscreen.touchMove(box.x + i * 5, box.y - i * 4); await sleep(30); }
-  await sleep(900);
-  await page.touchscreen.touchEnd();
-  const after = await page.$eval('#map-gl', (c) => c.toDataURL().length);
-  assert.notEqual(before, after, '歩くと画面が変わる');
-  await page.screenshot({ path: join(OUT, 'e2e-inabikari-map.png') });
   await page.tap('[data-tab="techs"]');
   await page.waitForSelector('#tech-list button');
   assert.equal(await page.$$eval('#tech-list button', (b) => b.length), 27);
-  await sleep(1500);
-  await page.screenshot({ path: join(OUT, 'e2e-inabikari-tech.png') });
   // 試合デモ: キックオフ → なぞってドリブル → 敵とぶつかるとコマンド → 選ぶと試合が続く
   await page.tap('[data-tab="match"]');
   // キックオフ: 触るまで時間は止まり、相手も近づいてこない
@@ -925,14 +940,15 @@ await step('イナビカリ α版: 7本目から起動 → 3Dのマップで引�
   await page.evaluate(() => window.__match.reset());
   await page.waitForFunction(() => window.__match.state.phase === 'kickoff', { timeout: 3000 });
   const sp = await page.evaluate(() => { const h = window.__match.state.ball.holder; return window.__match.screenOf(h.x - 3, h.z - 4); });
-  await page.touchscreen.tap(mov.x + (sp[0] / 240) * mov.w, mov.y + (sp[1] / 360) * mov.h);
+  const mov2 = await page.$eval('.m-ov', (c) => { c.scrollIntoView({ block: 'center' }); const r = c.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
+  await page.touchscreen.tap(mov2.x + (sp[0] / 240) * mov2.w, mov2.y + (sp[1] / 360) * mov2.h);
   const ps = await page.evaluate(() => { const S = window.__match.state; return { phase: S.phase, held: !!S.ball.holder, to: S.ball.target?.side, arrows: S.home.filter((p) => p.path.length).length }; });
   assert.deepEqual(ps, { phase: 'play', held: false, to: 'home', arrows: 0 }, 'タップはパス（矢印は出ない） ' + JSON.stringify(ps));
   // 相手が最後に触ったボールが横から出る → 味方のスローイン（投げるまで止まる）
   await page.evaluate(() => { const b = window.__match.state.ball; b.holder = null; b.x = 4.4; b.z = 30; b.vx = -6; b.vz = 0; b.lastSide = 'away'; b.kickT = 1; });
   await page.waitForFunction(() => window.__match.state.restart === 'throw', { timeout: 3000 });
   assert.equal(await page.evaluate(() => { const S = window.__match.state; return S.phase + ':' + S.ball.holder?.side; }), 'kickoff:home', 'スローインで止まる');
-  await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.tap('header .back')]);
+  await page.goto(URL0, { waitUntil: 'networkidle0' });
   await page.tap('#views [data-view="cards"]');
 });
 
