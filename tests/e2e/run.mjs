@@ -921,6 +921,13 @@ await step('イナビカリ α版: 7本目から起動 → 3Dのマップで引�
   await page.waitForFunction(() => window.__match.state.phase === 'reveal', { timeout: 3000 });
   await page.waitForFunction(() => ['play', 'flight', 'fx', 'goal'].includes(window.__match.state.phase), { timeout: 8000 });
   assert.equal(await page.$eval('.m-cmd', (e) => e.hidden), true, '選んだらコマンドは消える');
+  // 何もない所をタップ → そこへパスが出て、いちばん近い味方が取りに行く
+  await page.evaluate(() => window.__match.reset());
+  await page.waitForFunction(() => window.__match.state.phase === 'kickoff', { timeout: 3000 });
+  const sp = await page.evaluate(() => { const h = window.__match.state.ball.holder; return window.__match.screenOf(h.x - 3, h.z - 4); });
+  await page.touchscreen.tap(mov.x + (sp[0] / 240) * mov.w, mov.y + (sp[1] / 360) * mov.h);
+  const ps = await page.evaluate(() => { const S = window.__match.state; return { phase: S.phase, held: !!S.ball.holder, to: S.ball.target?.side, arrows: S.home.filter((p) => p.path.length).length }; });
+  assert.deepEqual(ps, { phase: 'play', held: false, to: 'home', arrows: 0 }, 'タップはパス（矢印は出ない） ' + JSON.stringify(ps));
   await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.tap('header .back')]);
   await page.tap('#views [data-view="cards"]');
 });

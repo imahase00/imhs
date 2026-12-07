@@ -13,6 +13,8 @@ import { Px, textSprite } from './px.js';
 // ピッチ（試合用のスタジアムのマス座標）。選手の大きさに対して広く取る（本家に近い広さ）
 const PITCH = { x0: 4, x1: 36, z0: 5, z1: 55, cx: 20, cz: 30, goalX0: 17, goalX1: 23 };
 const HALF_SEC = 150; // 前後半それぞれ（実時間の秒）
+// 転がるボールの減り方（速さ v で蹴ると、v / FRICTION_K 進んで止まる）
+const FRICTION_K = -Math.log(0.4);
 // 試合用のスタジアム: ピッチのまわりに観客席
 const MATCH_FIELD = (() => {
   const W = 40, H = 60, rows = [];
@@ -123,9 +125,9 @@ export function createMatch(root) {
   function show(text, sec = 1.2, big = true) { G.msg = { text, big }; G.msgT = sec; }
 
   // --- 入力 ---
-  // ・味方の選手から指で引っぱる → その選手の矢印（道筋）。何人にでも出せる
-  // ・味方をタップ → パス（ボールを持っているとき）／相手ゴールをタップ → シュート
-  // ・何もない所から引っぱる → 操作中の選手（▼）の矢印
+  // ・味方の選手から指で引っぱる → その選手の矢印（道筋）。何人にでも出せて、どの選手も矢印どおりに走る
+  // ・タップはパス: 味方をタップ → その選手へ／何もない所 → そこへ蹴り、いちばん近い味方が取りに行く
+  // ・相手ゴールの近くをタップ → シュート
   const W = FRAME.W, H = FRAME.BOT;
   let touch = null;
   const toLocal = (e) => { const r = ov.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H]; };
@@ -145,7 +147,7 @@ export function createMatch(root) {
   ov.addEventListener('pointerdown', (e) => {
     if (!canTouch()) return;
     const [x, y] = toLocal(e);
-    touch = { id: e.pointerId, x, y, t: performance.now(), moved: 0, pts: [], who: homeAt(x, y) ?? G.ctrl };
+    touch = { id: e.pointerId, x, y, t: performance.now(), moved: 0, pts: [], who: homeAt(x, y) };
     ov.setPointerCapture?.(e.pointerId);
   });
   ov.addEventListener('pointermove', (e) => {
@@ -178,10 +180,11 @@ export function createMatch(root) {
       if (g && G.phase === 'play' && g[1] < PITCH.z0 + 4.5 && g[0] > PITCH.goalX0 - 3 && g[0] < PITCH.goalX1 + 3) { requestShot(h, g[0]); return; }
       // 味方をタップ → パス
       const mate = homeAt(sx, sy, 22);
-      if (mate && mate !== h) { pass(h, mate); startPlay(); return; }
+      if (mate === h) return;
+      if (mate) { pass(h, mate); startPlay(); return; }
+      // 何もない所 → そこへパス（いちばん近い味方が取りに行く）
+      if (g) { passTo(h, clampN(g[0], PITCH.x0 + 0.5, PITCH.x1 - 0.5), clampN(g[1], PITCH.z0 + 0.5, PITCH.z1 - 0.5)); startPlay(); }
     }
-    // 何もない所のタップ: 操作中の選手をそこへ走らせる
-    if (g && G.ctrl && G.phase === 'play') G.ctrl.path = [{ x: clampN(g[0], PITCH.x0 + 0.3, PITCH.x1 - 0.3), z: clampN(g[1], PITCH.z0 + 0.3, PITCH.z1 - 0.3) }];
   }
 
   // --- ボール ---
@@ -190,11 +193,24 @@ export function createMatch(root) {
     const lead = 0.6;
     const tx = to.x + Math.sign(to.x - from.x) * 0, tz = to.z + (to.side === 'home' ? -lead : lead);
     const d = Math.hypot(tx - from.x, tz - from.z);
-    const sp = Math.min(9, 4.2 + d * 0.3);
+    const sp = Math.min(11, 5.1 + d * 0.4);
     b.holder = null; b.x = from.x; b.z = from.z;
     b.vx = ((tx - from.x) / d) * sp; b.vz = ((tz - from.z) / d) * sp; b.vy = d > 9 ? 3 : 0.8; b.y = 0.2;
     b.lastSide = from.side; b.kickT = 0.25; b.target = to;
+    to.path = [];
     if (to.side === 'home') G.ctrl = to;
+  }
+  // 地面の1点へのパス: その点で止まる強さで蹴る。受け手は、止まる所にいちばん近い味方
+  function passTo(from, tx, tz) {
+    const b = G.ball;
+    const d = Math.max(0.5, Math.hypot(tx - from.x, tz - from.z));
+    const sp = d * FRICTION_K;
+    b.holder = null; b.x = from.x; b.z = from.z;
+    b.vx = ((tx - from.x) / d) * sp; b.vz = ((tz - from.z) / d) * sp; b.vy = d > 9 ? 3 : 0.8; b.y = 0.2;
+    b.lastSide = from.side; b.kickT = 0.25;
+    const to = team(from.side).filter((q) => q !== from && q.pos !== 'GK' && q.stun <= 0).sort((a, c) => Math.hypot(a.x - tx, a.z - tz) - Math.hypot(c.x - tx, c.z - tz))[0] ?? null;
+    b.target = to;
+    if (to) { to.path = []; if (to.side === 'home') G.ctrl = to; }
   }
   function requestShot(p, gx) {
     const t = p.tech && TECH_POW[p.tech] && techById(p.tech)?.kind.startsWith('シュート') ? p.tech : null;
@@ -348,7 +364,7 @@ export function createMatch(root) {
   }
 
   // --- 動き ---
-  function speedOf(p) { return (1.4 + (p.st.speed / 100) * 1.3) * (p.dash > 0 ? 1.35 : 1); }
+  function speedOf(p) { return (1.9 + (p.st.speed / 100) * 1.85) * (p.dash > 0 ? 1.4 : 1); }
   function moveTo(p, tx, tz, dt, k = 1) {
     const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
     if (d < 0.05) { p.moving = false; return true; }
@@ -414,8 +430,8 @@ export function createMatch(root) {
       const chasers = sorted.slice(0, 1).concat(side === 'away' && sorted[1] && mdist(sorted[1], b.holder ?? b) < 3 ? [sorted[1]] : []);
       for (const p of tm) {
         if (p.stun > 0) { p.moving = false; continue; }
-        // 操作中の選手は、なぞった道筋を優先
-        if (p === G.ctrl && p.path.length) {
+        // 矢印を引いた選手は、その道筋を優先（ボールを持っていない味方も）
+        if (side === 'home' && p.path.length) {
           const q = p.path[0];
           if (moveTo(p, q.x, q.z, dt)) p.path.shift();
           continue;
@@ -427,7 +443,12 @@ export function createMatch(root) {
           continue;
         }
         // パスの受け手はボールへ寄る
-        if (!b.holder && b.target === p) { moveTo(p, b.x, b.z, dt); continue; }
+        // 転がるボールが止まる所へ先回りし、近づいたらボールへ
+        if (!b.holder && b.target === p) {
+          const near = Math.hypot(b.x - p.x, b.z - p.z) < 1.2;
+          moveTo(p, near ? b.x : b.x + b.vx / FRICTION_K, near ? b.z : b.z + b.vz / FRICTION_K, dt);
+          continue;
+        }
         const [fx, fz] = formationSpot(p);
         moveTo(p, fx, fz, dt, 0.7);
       }
@@ -463,7 +484,7 @@ export function createMatch(root) {
     b.x += b.vx * dt; b.z += b.vz * dt;
     b.vy -= 18 * dt; b.y = Math.max(0, b.y + b.vy * dt);
     if (b.y === 0) b.vy = Math.abs(b.vy) > 2 ? -b.vy * 0.35 : 0;
-    const fr = Math.pow(0.4, dt);
+    const fr = Math.exp(-FRICTION_K * dt);
     b.vx *= fr; b.vz *= fr; b.spin += Math.hypot(b.vx, b.vz) * dt * 3;
     // ピッチの外へ出ない（はね返る）
     if (b.x < PITCH.x0 + 0.2 || b.x > PITCH.x1 - 0.2) { b.vx = -b.vx * 0.5; b.x = clampN(b.x, PITCH.x0 + 0.2, PITCH.x1 - 0.2); }
