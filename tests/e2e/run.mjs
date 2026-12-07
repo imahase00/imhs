@@ -431,7 +431,7 @@ async function hgSleep(p) {
 await step('ひだまり菜園: ランチャーに2本目として並び、通常の入口から起動（iPhone 16 幅）', async () => {
   await page.goto(URL0, { waitUntil: 'networkidle0' });
   const titles = await page.$$eval('.cover-title b', (b) => b.map((x) => x.textContent));
-  assert.deepEqual(titles, ['マージの旅', 'ひだまり菜園', '森のとりで', '漂流発明記 ― 霧の島 ―', 'にげろ！とうふ', 'パズトレ']);
+  assert.deepEqual(titles, ['マージの旅', 'ひだまり菜園', '森のとりで', '漂流発明記 ― 霧の島 ―', 'にげろ！とうふ', 'パズトレ', 'イナビカリ α版']);
   // スマホ幅は横スライド: 縦スクロールなしで1枚ずつ、点で切り替え
   const lay = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, vw: innerWidth, overflow: getComputedStyle(document.querySelector('#games')).overflowX }));
   assert.equal(lay.overflow, 'auto');
@@ -633,7 +633,7 @@ await step('森のとりで: ウェーブ開始 → 途中で再読み込みし�
   await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.tap('#btn-back')]);
   assert.equal(await page.$eval('[data-play="forest-fort"]', (a) => a.textContent.trim()), 'つづきから');
   // ゲーム一覧（3本）が出ている
-  assert.equal(await page.$$eval('#games .card', (c) => c.length), 6);
+  assert.equal(await page.$$eval('#games .card', (c) => c.length), 7);
   // 戻った直後に「確認中…」のまま止まらない
   await page.waitForFunction(() => !/確認中/.test(document.querySelector('#offline-text').textContent), { timeout: 3000 });
 });
@@ -755,7 +755,7 @@ await step('漂流発明記: 工場の時代のバックアップを復元 → �
   await page.screenshot({ path: join(OUT, 'e2e-drift-build.png') });
   await page.waitForFunction(() => !window.__drift.saving(), { timeout: 8000 });
   await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.tap('#btn-back')]);
-  assert.equal(await page.$$eval('#games .card', (c) => c.length), 6);
+  assert.equal(await page.$$eval('#games .card', (c) => c.length), 7);
   assert.equal(await page.$eval('[data-play="drift-1"]', (a) => a.textContent.trim()), 'つづきから');
 });
 
@@ -769,12 +769,12 @@ await step('ランチャー: 一覧表示（アイコン＋題名）に切り替
     sw: document.documentElement.scrollWidth, vw: innerWidth,
     tops: [...document.querySelectorAll('#grid .app')].map((a) => Math.round(a.getBoundingClientRect().top)),
   }));
-  assert.equal(g.titles.length, 6);
+  assert.equal(g.titles.length, 7);
   assert.equal(g.cardsShown, false);
   assert.equal(g.pagerShown, false);
   assert.ok(g.sw <= g.vw, '横にはみ出さない');
   assert.equal(new Set(g.tops.slice(0, 4)).size, 1, 'スマホ幅で4つが1行に並ぶ');
-  assert.ok(g.tops[4] > g.tops[0] && g.tops[5] === g.tops[4], '5・6本目は次の行');
+  assert.ok(g.tops[4] > g.tops[0] && g.tops[5] === g.tops[4] && g.tops[6] === g.tops[4], '5〜7本目は次の行');
   await page.waitForFunction(() => [...document.querySelectorAll('#grid img')].every((i) => i.complete && i.naturalWidth > 0), { timeout: 5000 });
   await page.screenshot({ path: join(OUT, 'e2e-launcher-grid.png') });
   await page.reload({ waitUntil: 'networkidle0' });
@@ -877,6 +877,30 @@ await step('パズトレ: 一覧の6本目から起動 → 導入 → 密林の�
   await page.waitForFunction(() => !window.__puztre.saving(), { timeout: 8000 });
   await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.tap('#btn-back')]);
   await page.waitForFunction(() => document.querySelector('#grid [data-play="puztre"] small')?.textContent.length > 0);
+  await page.tap('#views [data-view="cards"]');
+});
+
+await step('イナビカリ α版: 7本目から起動 → 3Dのマップで引っぱって歩く → 必殺技の演出を再生 → ランチャーへ戻る', async () => {
+  await page.goto(URL0, { waitUntil: 'networkidle0' });
+  await page.tap('#views [data-view="grid"]');
+  await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.tap('#grid [data-play="inabikari"]')]);
+  await page.waitForSelector('#map-gl');
+  await sleep(800);
+  const box = await page.$eval('#map-overlay', (c) => { const r = c.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height * 0.7 }; });
+  const before = await page.$eval('#map-gl', (c) => c.toDataURL().length);
+  await page.touchscreen.touchStart(box.x, box.y);
+  for (let i = 1; i <= 8; i++) { await page.touchscreen.touchMove(box.x + i * 5, box.y - i * 4); await sleep(30); }
+  await sleep(900);
+  await page.touchscreen.touchEnd();
+  const after = await page.$eval('#map-gl', (c) => c.toDataURL().length);
+  assert.notEqual(before, after, '歩くと画面が変わる');
+  await page.screenshot({ path: join(OUT, 'e2e-inabikari-map.png') });
+  await page.tap('[data-tab="techs"]');
+  await page.waitForSelector('#tech-list button');
+  assert.equal(await page.$$eval('#tech-list button', (b) => b.length), 27);
+  await sleep(1500);
+  await page.screenshot({ path: join(OUT, 'e2e-inabikari-tech.png') });
+  await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.tap('header .back')]);
   await page.tap('#views [data-view="cards"]');
 });
 

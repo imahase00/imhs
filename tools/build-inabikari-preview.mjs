@@ -1,0 +1,124 @@
+// イナビカリ: マップと必殺技の演出を確認する1枚のHTMLを作る
+// 使い方: node tools/build-inabikari-preview.mjs  → plans/inabikari/preview.html
+// ゲーム本体と同じ部品（docs/games/inabikari/*.js）をそのまま1枚にまとめる。
+// 顔の絵とフォント（DotGothic16、使う文字だけ）もHTMLの中に入れるので、ファイル1つで開ける。
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const SRC = join(ROOT, 'docs/games/inabikari');
+const FILES = ['px.js', 'sprites.js', 'maps.js', 'gl3d.js', 'world3d.js', 'fx.js', 'preview.js'];
+const FONT = join(ROOT, 'tools/fonts/DotGothic16-Regular.ttf'); // 原本（OFL）。使う文字だけをHTMLに入れる
+const OUT = join(ROOT, 'plans/inabikari/preview.html');
+const OUT_DOCS = join(SRC, 'index.html'); // 公開用（ランチャーの「イナビカリ α版」）
+
+// 1枚にまとめると、ファイルをまたいで同じ名前があるとぶつかるので先に調べる
+const seen = new Map();
+for (const f of FILES) {
+  const s = readFileSync(join(SRC, f), 'utf8');
+  for (const m of s.matchAll(/^(?:export\s+)?(?:const|let|function|class)\s+([A-Za-z_$][\w$]*)/gm)) {
+    if (seen.has(m[1])) throw new Error(`名前がぶつかります: ${m[1]}（${seen.get(m[1])} と ${f}）`);
+    seen.set(m[1], f);
+  }
+}
+
+let js = FILES.map((f) => {
+  const s = readFileSync(join(SRC, f), 'utf8')
+    .replace(/^import[\s\S]*?from\s+['"][^'"]+['"];?[ \t]*$/gm, '')
+    .replace(/^export\s+(?=(const|function|class|let|async))/gm, '');
+  return `// ---- ${f} ----\n${s}`;
+}).join('\n');
+
+const faces = readFileSync(join(SRC, 'img/faces.png')).toString('base64');
+
+const DOCS_HEAD = [
+  '<meta name="apple-mobile-web-app-capable" content="yes">',
+  '<meta name="apple-mobile-web-app-title" content="IMHS">',
+  '<link rel="manifest" href="../../manifest.webmanifest">',
+  '<link rel="icon" href="../../icons/favicon-32.png" type="image/png">',
+  '<link rel="apple-touch-icon" href="../../icons/apple-touch-icon.png">',
+].join(String.fromCharCode(10));
+const html = (fontUrl, docs = false) => `<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1${docs ? ', viewport-fit=cover, user-scalable=no' : ''}">
+<title>${docs ? 'イナビカリ α版 - IMHS' : 'イナビカリ デザイン確認'}</title>
+${docs ? DOCS_HEAD : ''}
+<style>
+@font-face { font-family: DotGothic16; src: url(${fontUrl}) format('woff'); }
+:root { --bg:#14161c; --panel:#1e222b; --line:#323846; --text:#e8eaf0; --sub:#9aa2b4; --acc:#ffd23f; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:14px/1.6 DotGothic16, system-ui, sans-serif; }
+header { display:flex; gap:12px; align-items:center; padding:10px 16px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--bg); z-index:5; flex-wrap:wrap; }
+header .back { color:var(--text); text-decoration:none; font-size:22px; padding:2px 8px; border:1px solid var(--line); border-radius:6px; }
+header h1 { font-size:18px; margin:0 12px 0 0; color:var(--acc); letter-spacing:.05em; }
+button { font:inherit; color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:6px 10px; cursor:pointer; text-align:left; }
+button[aria-pressed=true] { border-color:var(--acc); background:#3a3420; }
+main { display:flex; gap:16px; padding:16px; align-items:flex-start; }
+aside { width:260px; flex:none; display:flex; flex-direction:column; gap:6px; position:sticky; top:64px; max-height:calc(100vh - 80px); overflow:auto; }
+aside h3 { margin:10px 0 2px; font-size:13px; color:var(--sub); }
+aside button small { display:block; color:var(--sub); font-size:11px; }
+.opts { display:flex; flex-wrap:wrap; gap:10px 16px; margin-bottom:8px; }
+.opts label { display:flex; gap:6px; align-items:center; }
+.stage { position:relative; overflow:auto; max-width:100%; border:1px solid var(--line); background:#000; }
+.stage canvas { display:block; image-rendering:pixelated; }
+#map-overlay { position:absolute; left:0; top:0; cursor:pointer; touch-action:none; }
+#map-msg { color:#ffe14a; }
+.stage { display:inline-block; }
+.info { color:var(--sub); margin:6px 0; }
+#map-spots { margin:4px 0 8px; padding-left:18px; color:var(--sub); }
+#map-spots .exit { color:#ffe14a; } #map-spots .door { color:#6ad0ff; } #map-spots .npc { color:#ff8ae0; }
+#techs .stage { display:inline-block; background:#0c0d10; padding:10px; border-radius:18px; }
+#tech-canvas { height:min(calc(100vh - 150px), 1040px); aspect-ratio: 240 / 520; }
+.col { min-width:0; flex:1; }
+@media (max-width: 760px) { main { flex-direction:column; padding:10px; } aside { width:100%; position:static; max-height:none; order:2; flex-direction:row; flex-wrap:wrap; } aside h3 { width:100%; } .col { order:1; width:100%; } .stage canvas { max-width:calc(100vw - 22px); height:auto !important; } #map-overlay { width:100% !important; height:100% !important; } #tech-canvas { height:auto; width:min(100%, 360px); } }
+</style></head><body>
+<header>${docs ? '<a class="back" href="../../index.html" aria-label="ランチャーへ戻る">←</a>' : ''}<h1>イナビカリ${docs ? ' α版' : ' デザイン確認'}</h1>
+<button data-tab="maps" aria-pressed="true">マップ</button>
+<button data-tab="techs" aria-pressed="false">必殺技の演出</button></header>
+<section id="maps"><main>
+<aside id="map-list"></aside>
+<div class="col">
+<div class="opts">
+<label>時間帯 <select id="t-tone"><option value="">マップの設定どおり</option><option value="day">昼</option><option value="evening">夕方</option><option value="night">夜</option></select></label>
+<label>拡大 <select id="t-scale"><option>1</option><option selected>2</option><option>3</option></select></label>
+</div>
+<p class="info" id="map-note"></p>
+<p class="info">操作: 画面を押したまま引っぱると、その向きへ歩きます（大きく引くと走る）。短くタップした場所へ歩き、人をタップするとそばまで歩いて話しかけます。PCでは矢印キー・WASDでも歩け、Z・Enter・スペースで目の前の人に話しかけます。</p>
+<div class="stage"><canvas id="map-gl"></canvas><canvas id="map-overlay"></canvas></div>
+<p class="info" id="map-msg" hidden></p>
+</div></main></section>
+<section id="techs" hidden><main>
+<aside id="tech-list"></aside>
+<div class="col">
+<div class="opts"><button id="tech-replay">もう一度</button><label><input type="checkbox" id="tech-slow"> ゆっくり再生</label></div>
+<p class="info" id="tech-info"></p>
+<div class="stage"><canvas id="tech-canvas" width="240" height="520"></canvas></div>
+</div></main></section>
+<script>globalThis.IB_FACES = 'data:image/png;base64,${faces}';</script>
+<script type="module">
+${js}
+</script></body></html>`;
+
+// 使う文字だけのフォント（woff）
+const chars = new Set(html('') + js);
+let fontUrl = '';
+if (existsSync(FONT)) {
+  const text = [...chars].filter((c) => c.codePointAt(0) >= 32).join('');
+  const py = `
+import sys, base64, io
+from fontTools import subset
+from fontTools.ttLib import TTFont
+f = TTFont(sys.argv[1])
+o = subset.Options(); o.flavor = 'woff'; o.layout_features = ['*']
+s = subset.Subsetter(o); s.populate(text=sys.stdin.buffer.read().decode('utf-8')); s.subset(f)
+b = io.BytesIO(); f.flavor = 'woff'; f.save(b)
+sys.stdout.write(base64.b64encode(b.getvalue()).decode())
+`;
+  const b64 = execFileSync('python', ['-c', py, FONT], { input: text, maxBuffer: 64 << 20 }).toString();
+  fontUrl = `data:font/woff;base64,${b64}`;
+}
+writeFileSync(OUT, html(fontUrl));
+writeFileSync(OUT_DOCS, html(fontUrl, true));
+console.log('wrote', OUT, Math.round(readFileSync(OUT).length / 1024), 'KB');
