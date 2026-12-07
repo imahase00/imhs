@@ -13,8 +13,10 @@ import { Px, textSprite } from './px.js';
 // ピッチ（試合用のスタジアムのマス座標）。選手の大きさに対して広く取る（本家に近い広さ）
 const PITCH = { x0: 4, x1: 36, z0: 5, z1: 55, cx: 20, cz: 30, goalX0: 17, goalX1: 23 };
 const HALF_SEC = 150; // 前後半それぞれ（実時間の秒）
-// 転がるボールの減り方（速さ v で蹴ると、v / FRICTION_K 進んで止まる）
-const FRICTION_K = -Math.log(0.4);
+// 転がるボールの減り方: 毎秒 BALL_DECEL ずつ一定に遅くなる（最後まで勢いが残る）。速さ v で蹴ると v²/(2·BALL_DECEL) 進んで止まる
+const BALL_DECEL = 4.5;
+const kickSpeed = (d) => Math.sqrt(2 * BALL_DECEL * d); // d 進んで止まる速さ
+const rollDist = (v) => (v * v) / (2 * BALL_DECEL);
 const SHOT_RANGE = 16; // ゴールラインからこの距離の中で、ゴールをタップするとシュート
 // 試合用のスタジアム: ピッチのまわりに観客席
 const MATCH_FIELD = (() => {
@@ -219,7 +221,7 @@ export function createMatch(root) {
     const lead = 0.6;
     const tx = to.x + Math.sign(to.x - from.x) * 0, tz = to.z + (to.side === 'home' ? -lead : lead);
     const d = Math.hypot(tx - from.x, tz - from.z);
-    const sp = Math.min(11, 5.1 + d * 0.4);
+    const sp = Math.min(17, kickSpeed(d + 3)); // 受け手に届いても、まだ勢いが残る強さ
     b.holder = null; b.x = from.x; b.z = from.z;
     b.vx = ((tx - from.x) / d) * sp; b.vz = ((tz - from.z) / d) * sp; b.vy = d > 9 ? 3 : 0.8; b.y = 0.2;
     b.lastSide = from.side; b.kickT = 0.25; b.target = to;
@@ -230,7 +232,7 @@ export function createMatch(root) {
   function passTo(from, tx, tz) {
     const b = G.ball;
     const d = Math.max(0.5, Math.hypot(tx - from.x, tz - from.z));
-    const sp = d * FRICTION_K;
+    const sp = kickSpeed(d);
     b.holder = null; b.x = from.x; b.z = from.z;
     b.vx = ((tx - from.x) / d) * sp; b.vz = ((tz - from.z) / d) * sp; b.vy = d > 9 ? 3 : 0.8; b.y = 0.2;
     b.lastSide = from.side; b.kickT = 0.25;
@@ -473,7 +475,8 @@ export function createMatch(root) {
         // 転がるボールが止まる所へ先回りし、近づいたらボールへ
         if (!b.holder && b.target === p) {
           const near = Math.hypot(b.x - p.x, b.z - p.z) < 1.2;
-          moveTo(p, near ? b.x : b.x + b.vx / FRICTION_K, near ? b.z : b.z + b.vz / FRICTION_K, dt);
+          const v = Math.hypot(b.vx, b.vz), r = v > 0.01 ? rollDist(v) / v : 0;
+          moveTo(p, near ? b.x : b.x + b.vx * r, near ? b.z : b.z + b.vz * r, dt);
           continue;
         }
         const [fx, fz] = formationSpot(p);
@@ -518,7 +521,7 @@ export function createMatch(root) {
     b.x += b.vx * dt; b.z += b.vz * dt;
     b.vy -= 18 * dt; b.y = Math.max(0, b.y + b.vy * dt);
     if (b.y === 0) b.vy = Math.abs(b.vy) > 2 ? -b.vy * 0.35 : 0;
-    const fr = Math.exp(-FRICTION_K * dt);
+    const v0 = Math.hypot(b.vx, b.vz), fr = v0 > 0 ? Math.max(0, v0 - BALL_DECEL * dt) / v0 : 0;
     b.vx *= fr; b.vz *= fr; b.spin += Math.hypot(b.vx, b.vz) * dt * 3;
     // ピッチの外へ出たら、スローインなどで再開
     if (b.x < PITCH.x0 || b.x > PITCH.x1 || b.z < PITCH.z0 || b.z > PITCH.z1) { outOfPlay(b.x, b.z); return; }
