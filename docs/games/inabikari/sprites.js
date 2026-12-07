@@ -142,8 +142,9 @@ function drawHead(c, L, dir, sk, skd) {
   rect(c, 8, y0 + 10, 4, 1, skd); // 首
   if (!side) { rect(c, 1, y0 + 5, 1, 2, sk); rect(c, 18, y0 + 5, 1, 2, sk); }
   if (dir === 'down') {
-    rect(c, 6, y0 + 6, 1, 2, '#201a24'); rect(c, 13, y0 + 6, 1, 2, '#201a24');
-    rect(c, 3, y0 + 8, 2, 1, skd); rect(c, 15, y0 + 8, 2, 1, skd);
+    for (const ex of [5, 13]) { rect(c, ex, y0 + 5, 2, 3, '#201a24'); rect(c, ex + (ex < 10 ? 1 : 0), y0 + 5, 1, 1, '#ffffff'); }
+    rect(c, 3, y0 + 8, 2, 1, '#f0a090'); rect(c, 15, y0 + 8, 2, 1, '#f0a090');
+    rect(c, 9, y0 + 9, 2, 1, skd);
     if (L.acc === 'glasses') { rect(c, 5, y0 + 5, 3, 1, '#2a2a3a'); rect(c, 12, y0 + 5, 3, 1, '#2a2a3a'); rect(c, 8, y0 + 6, 4, 1, '#2a2a3a'); }
   } else if (side) {
     const ex = dir === 'left' ? 5 : 14;
@@ -205,6 +206,36 @@ function drawHair(c, L, dir) {
   if (L.acc === 'towel') { R(1, 1, 18, 2, '#f4f4f0'); R(2, 3, 16, 0, '#ddd'); }
 }
 
+// 下書きの髪とユニフォームに陰影をつける: 上と左は明るく、下と右は暗く（光は左上から）
+function shadeDraft(c, L, dir) {
+  const img = c.getImageData(0, 0, DW, DH);
+  const d = img.data;
+  const hx = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+  const same = (i, rgb) => d[i] === rgb[0] && d[i + 1] === rgb[1] && d[i + 2] === rgb[2] && d[i + 3] > 0;
+  const set = (i, rgb) => { d[i] = rgb[0]; d[i + 1] = rgb[1]; d[i + 2] = rgb[2]; };
+  const u = UNIFORM[L.team] ?? UNIFORM.amaguri;
+  const targets = [];
+  if (L.hair) targets.push([hx(L.hair), hx(shade(L.hair, 1.4)), hx(shade(L.hair, 0.62))]);
+  targets.push([hx(u.shirt), hx(shade(u.shirt, 1.22)), hx(shade(u.shirt, 0.72))]);
+  for (const [base, light, dark] of targets) {
+    for (let y = 0; y < DH; y++) for (let x = 0; x < DW; x++) {
+      const i = (y * DW + x) * 4;
+      if (!same(i, base)) continue;
+      const up = y > 0 && same(((y - 1) * DW + x) * 4, base), dn = y < DH - 1 && same(((y + 1) * DW + x) * 4, base);
+      const lf = x > 0 && same((y * DW + x - 1) * 4, base), rt = x < DW - 1 && same((y * DW + x + 1) * 4, base);
+      // 光が当たる側の縁は明るく、反対側の縁は暗く
+      if ((!up || (!lf && x < DW / 2)) && (x + y) % 3 !== 0) set(i, light);
+      else if (!dn || (!rt && x > DW / 2)) set(i, dark);
+    }
+  }
+  // 髪の毛束のすじ（明るい線を斜めに）
+  if (L.hair && dir !== 'up') {
+    const lt = hx(shade(L.hair, 1.4)), base = hx(L.hair);
+    for (const [x, y] of [[6, 1], [7, 2], [12, 1], [13, 2]]) { const i = ((y + 5) * DW + x) * 4; if (same(i, base)) set(i, lt); }
+  }
+  c.putImageData(img, 0, 0);
+}
+
 function shade(col, k) {
   const n = parseInt(col.slice(1), 16);
   const f = (v) => Math.max(0, Math.min(255, Math.round(v * k))).toString(16).padStart(2, '0');
@@ -241,6 +272,7 @@ export function sprite(L, dir = 'down', pose = 'stand', f = 0) {
   const { sk, skd } = drawBody(c, L, d, pose, f);
   drawHead(c, L, d, sk, skd);
   drawHair(c, L, d);
+  shadeDraft(c, L, d);
   // 間引いて縮める
   cv = document.createElement('canvas');
   cv.width = SW; cv.height = SH;

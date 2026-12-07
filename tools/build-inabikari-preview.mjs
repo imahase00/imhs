@@ -81,10 +81,15 @@ aside button small { display:block; color:var(--sub); font-size:11px; }
 .m-bot canvas { position:absolute; inset:0; width:100%; height:100%; }
 .m-ov { touch-action:none; cursor:pointer; }
 .m-fx { position:absolute; inset:0; width:100%; height:100%; }
-.m-cmd { position:absolute; left:5%; right:5%; bottom:6%; display:flex; flex-direction:column; gap:8px; }
-.m-cmd button { font:inherit; font-size:20px; padding:10px 14px; text-align:center; background:#1e2638ee; border:2px solid #ffd23f; color:#fff; border-radius:8px; }
-.m-cmd button.tech { background:#5a2014ee; border-color:#ff8a4a; }
-.m-cmd button small { display:block; font-size:13px; color:#c8e8ff; }
+.m-cmd { position:absolute; left:0; right:0; bottom:0; display:flex; flex-direction:column; gap:6px; padding:8px 6px 10px; background:linear-gradient(#0000, #000c 30%); }
+.m-cmd .msg { margin:0 4px; padding:6px 10px; background:#10141ee6; border:1px solid #3a4660; border-radius:6px; color:#fff; font-size:16px; text-align:center; }
+.m-cmd .row { display:flex; gap:6px; align-items:stretch; }
+.m-cmd button, .m-cmd .cmd-tech { font:inherit; font-size:19px; padding:12px 6px; text-align:center; color:#fff; border-radius:10px; flex:1; }
+.m-cmd .cmd-l { background:#c8304a; border:2px solid #ffb0b8; }
+.m-cmd .cmd-r { background:#2a4ab0; border:2px solid #b0c8ff; }
+.m-cmd .cmd-tech { flex:0 0 78px; background:#e8a020; border:2px solid #fff0a0; color:#3a1a00; font-weight:bold; padding:6px 2px; }
+.m-cmd .cmd-tech small { display:block; font-size:11px; font-weight:normal; line-height:1.3; }
+.m-cmd .cmd-tech.none { background:#3a3a44; border-color:#5a5a64; color:#7a7a84; display:flex; align-items:center; justify-content:center; }
 .m-cmd button:disabled { opacity:.45; }
 .mframe [hidden] { display:none !important; }
 @media (max-width: 760px) { main { flex-direction:column; padding:10px; } aside { width:100%; position:static; max-height:none; order:2; flex-direction:row; flex-wrap:wrap; } aside h3 { width:100%; } .col { order:1; width:100%; } .stage canvas { max-width:calc(100vw - 22px); height:auto !important; } #map-overlay { width:100% !important; height:100% !important; } #tech-canvas { height:auto; width:min(100%, 360px); } }

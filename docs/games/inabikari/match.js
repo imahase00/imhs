@@ -88,13 +88,17 @@ export function createMatch(root) {
   const other = (side) => (side === 'home' ? 'away' : 'home');
   const attackZ = (side) => (side === 'home' ? PITCH.z0 : PITCH.z1); // そのチームが攻めるゴールの線
   function kickoff(side) {
-    for (const p of all()) { p.x = p.base[0]; p.z = p.base[1] + (p.side === 'home' ? 2 : -2); p.path = []; p.stun = 0; }
-    const fw = team(side).filter((p) => p.pos === 'FW')[0];
-    fw.x = PITCH.cx; fw.z = PITCH.cz + (side === 'home' ? 0.6 : -0.6);
-    give(fw);
-    G.phase = 'kickoff'; G.kickSide = side;
-    show(side === 'home' ? 'キックオフ！' : '全能学園のキックオフ', 1.2);
+    for (const p of all()) { p.x = p.base[0]; p.z = p.base[1] + (p.side === 'home' ? 2 : -2); p.path = []; p.stun = 0; p.moving = false; }
+    const fws = team(side).filter((p) => p.pos === 'FW');
+    fws[0].x = PITCH.cx; fws[0].z = PITCH.cz + (side === 'home' ? 0.6 : -0.6);
+    fws[1].x = PITCH.cx + 2.2; fws[1].z = PITCH.cz + (side === 'home' ? 0.4 : -0.4);
+    give(fws[0]);
+    // ボールを蹴るまで時間は止まったまま（相手も動かない）
+    G.phase = 'kickoff'; G.kickSide = side; G.kickWait = 1.4;
+    show(side === 'home' ? 'キックオフ！' : '全能学園のキックオフ', 99);
   }
+  // キックオフのあと、最初にボールが動いたら試合が動き出す
+  function startPlay() { if (G.phase === 'kickoff') { G.phase = 'play'; G.msgT = 0; } }
   function give(p) {
     const b = G.ball;
     b.holder = p; b.vx = b.vz = b.vy = 0; b.y = 0; b.lastSide = p.side;
@@ -103,52 +107,65 @@ export function createMatch(root) {
   function show(text, sec = 1.2, big = true) { G.msg = { text, big }; G.msgT = sec; }
 
   // --- 入力 ---
+  // ・味方の選手から指で引っぱる → その選手の矢印（道筋）。何人にでも出せる
+  // ・味方をタップ → パス（ボールを持っているとき）／相手ゴールをタップ → シュート
+  // ・何もない所から引っぱる → 操作中の選手（▼）の矢印
   const W = FRAME.W, H = FRAME.BOT;
   let touch = null;
   const toLocal = (e) => { const r = ov.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H]; };
   const ground = (x, y) => pickGround(stadium, (x / W) * 2 - 1, 1 - (y / H) * 2);
+  // 画面で見た位置で、いちばん近い味方（体のまん中あたり）を探す
+  function homeAt(sx, sy, r = 16) {
+    let best = null, bd = r;
+    for (const p of G.home) {
+      const s = proj(p.x, 0.8, p.z);
+      if (!s) continue;
+      const d = Math.hypot(s[0] - sx, s[1] - sy);
+      if (d < bd) { bd = d; best = p; }
+    }
+    return best;
+  }
+  const canTouch = () => G && (G.phase === 'play' || (G.phase === 'kickoff' && G.kickSide === 'home'));
   ov.addEventListener('pointerdown', (e) => {
-    if (!G || G.phase !== 'play') return;
+    if (!canTouch()) return;
     const [x, y] = toLocal(e);
-    touch = { id: e.pointerId, x, y, t: performance.now(), moved: 0, pts: [] };
+    touch = { id: e.pointerId, x, y, t: performance.now(), moved: 0, pts: [], who: homeAt(x, y) ?? G.ctrl };
     ov.setPointerCapture?.(e.pointerId);
   });
   ov.addEventListener('pointermove', (e) => {
     if (!touch || e.pointerId !== touch.id) return;
     const [x, y] = toLocal(e);
     touch.moved = Math.max(touch.moved, Math.hypot(x - touch.x, y - touch.y));
-    if (touch.moved > 6) {
+    if (touch.moved > 8 && touch.who) {
       const g = ground(x, y);
       const last = touch.pts[touch.pts.length - 1];
-      if (g && (!last || Math.hypot(g[0] - last[0], g[1] - last[1]) > 0.35)) touch.pts.push(g);
-      const c = G.ctrl;
-      if (c) c.path = touch.pts.map(([px, pz]) => ({ x: clampN(px, PITCH.x0 + 0.3, PITCH.x1 - 0.3), z: clampN(pz, PITCH.z0 + 0.3, PITCH.z1 - 0.3) }));
+      if (g && (!last || Math.hypot(g[0] - last[0], g[1] - last[1]) > 0.3)) touch.pts.push(g);
+      touch.who.path = touch.pts.map(([px, pz]) => ({ x: clampN(px, PITCH.x0 + 0.3, PITCH.x1 - 0.3), z: clampN(pz, PITCH.z0 + 0.3, PITCH.z1 - 0.3) }));
+      if (touch.who === G.ball.holder) startPlay();
     }
   });
   const endTouch = (e) => {
     if (!touch || e.pointerId !== touch.id) return;
-    const tap = touch.moved <= 6 && performance.now() - touch.t < 400;
+    const tap = touch.moved <= 8 && performance.now() - touch.t < 400;
     const { x, y } = touch;
     touch = null;
-    if (tap && G.phase === 'play') onTap(x, y);
+    if (tap && canTouch()) onTap(x, y);
   };
   ov.addEventListener('pointerup', endTouch);
   ov.addEventListener('pointercancel', endTouch);
 
   function onTap(sx, sy) {
-    const g = ground(sx, sy);
-    if (!g) return;
-    const [gx, gz] = g;
     const h = G.ball.holder;
+    const g = ground(sx, sy);
     if (h && h.side === 'home') {
-      // 相手ゴールの近く → シュート
-      if (gz < PITCH.z0 + 4 && gx > PITCH.goalX0 - 3 && gx < PITCH.goalX1 + 3) { requestShot(h, gx); return; }
-      // 味方の近く（人の板は足元より上に立つので、少し手前も含める）→ パス
-      let best = null, bd = 1.6;
-      for (const p of G.home) { if (p === h) continue; const d = Math.hypot(p.x - gx, p.z - 0.3 - gz); if (d < bd) { bd = d; best = p; } }
-      if (best) { pass(h, best); return; }
+      // 相手ゴールの近く → シュート（キックオフ中は打てない）
+      if (g && G.phase === 'play' && g[1] < PITCH.z0 + 4.5 && g[0] > PITCH.goalX0 - 3 && g[0] < PITCH.goalX1 + 3) { requestShot(h, g[0]); return; }
+      // 味方をタップ → パス
+      const mate = homeAt(sx, sy, 22);
+      if (mate && mate !== h) { pass(h, mate); startPlay(); return; }
     }
-    if (G.ctrl) G.ctrl.path = [{ x: clampN(gx, PITCH.x0 + 0.3, PITCH.x1 - 0.3), z: clampN(gz, PITCH.z0 + 0.3, PITCH.z1 - 0.3) }];
+    // 何もない所のタップ: 操作中の選手をそこへ走らせる
+    if (g && G.ctrl && G.phase === 'play') G.ctrl.path = [{ x: clampN(g[0], PITCH.x0 + 0.3, PITCH.x1 - 0.3), z: clampN(g[1], PITCH.z0 + 0.3, PITCH.z1 - 0.3) }];
   }
 
   // --- ボール ---
@@ -169,86 +186,96 @@ export function createMatch(root) {
   }
 
   // --- コマンドバトル ---
+  // コマンド: 左右の2つは普通の動き、まん中は必殺技（その選手が使えるときだけ）
+  // 読み合い: フェイントはブロックに強く、ドリブルはスライディングに強い（相手は見えない）
+  const CMDS = {
+    atk: [{ k: 'dribble', label: 'ドリブル' }, { k: 'feint', label: 'フェイント' }],
+    def: [{ k: 'block', label: 'ブロック' }, { k: 'slide', label: 'スライディング' }],
+    shot: [{ k: 'shoot', label: 'シュート' }, { k: 'loop', label: 'ループ' }],
+    keep: [{ k: 'catch', label: 'キャッチ' }, { k: 'punch', label: 'パンチング' }],
+  };
+  const MSG = { atk: 'ディフェンスが来た！ どうする？', def: 'ボールをうばえ！', shot: 'シュートだ！ どうする？', keep: '相手のシュートだ！ どうする？' };
   function startBattle(B) {
     G.battle = B; G.phase = 'battle';
+    for (const p of all()) p.moving = false;
     const userSide = B.atk.side === 'home' ? 'atk' : 'def';
     B.user = userSide;
     const me = B[userSide];
-    const choices = [];
-    if (B.kind === 'shot') {
-      if (userSide === 'atk') { choices.push({ k: 'normal', label: 'シュート' }); techChoice(me, 'シュート', choices); }
-      else { choices.push({ k: 'normal', label: 'キャッチ' }); techChoice(me, 'キーパー', choices); }
-    } else if (userSide === 'atk') {
-      choices.push({ k: 'normal', label: 'ドリブル' }, { k: 'pass', label: 'パス' });
-      techChoice(me, 'オフェンス', choices);
-    } else {
-      choices.push({ k: 'normal', label: 'ブロック' });
-      techChoice(me, 'ディフェンス', choices);
+    const role = B.kind === 'shot' ? (userSide === 'atk' ? 'shot' : 'keep') : userSide;
+    B.role = role;
+    const kind = { atk: 'オフェンス', def: 'ディフェンス', shot: 'シュート', keep: 'キーパー' }[role];
+    B.choices = CMDS[role].map((c) => ({ ...c }));
+    B.tech = null;
+    if (me.tech) {
+      const t = techById(me.tech);
+      if (t && t.kind.startsWith(kind)) B.tech = { k: 'tech', tech: me.tech, label: t.name, cost: TECH_POW[me.tech][1], ok: me.tp >= TECH_POW[me.tech][1] };
     }
-    B.choices = choices;
     renderCmd();
   }
-  function techChoice(p, kind, out) {
-    if (!p.tech) return;
-    const t = techById(p.tech);
-    if (!t || !t.kind.startsWith(kind)) return;
-    const [, cost] = TECH_POW[p.tech];
-    out.push({ k: 'tech', label: t.name, cost, ok: p.tp >= cost, tech: p.tech });
-  }
   function renderCmd() {
-    cmd.innerHTML = '';
     const B = G.battle;
     if (!B || G.phase !== 'battle') { cmd.hidden = true; return; }
+    cmd.innerHTML = '';
     cmd.hidden = false;
-    for (const c of B.choices) {
+    const msg = document.createElement('p');
+    msg.className = 'msg';
+    msg.textContent = MSG[B.role];
+    const row = document.createElement('div');
+    row.className = 'row';
+    const btn = (c, cls) => {
       const b = document.createElement('button');
-      b.type = 'button';
-      b.className = c.k === 'tech' ? 'tech' : '';
-      b.innerHTML = c.k === 'tech' ? `${c.label}<small>TP ${c.cost}</small>` : c.label;
+      b.type = 'button'; b.className = cls;
+      b.innerHTML = c.k === 'tech' ? `技<small>${c.label}<br>TP ${c.cost}</small>` : c.label;
       b.disabled = c.ok === false;
       b.onclick = () => choose(c);
-      cmd.append(b);
-    }
+      return b;
+    };
+    row.append(btn(B.choices[0], 'cmd-l'));
+    if (B.tech) row.append(btn(B.tech, 'cmd-tech'));
+    else { const d = document.createElement('span'); d.className = 'cmd-tech none'; d.textContent = '技'; row.append(d); }
+    row.append(btn(B.choices[1], 'cmd-r'));
+    cmd.append(msg, row);
+    B.choices.push(...(B.tech ? [B.tech] : []));
   }
-  // 相手の選び方: TP が足りれば、ときどき必殺技
-  function aiChoice(p, kind) {
+  // 相手の選び方: TP が足りれば、ときどき必殺技。普通の動きは半々
+  function aiChoice(p, role) {
+    const kind = { atk: 'オフェンス', def: 'ディフェンス', shot: 'シュート', keep: 'キーパー' }[role];
     if (p.tech) {
       const t = techById(p.tech);
       const [, cost] = TECH_POW[p.tech];
-      if (t && t.kind.startsWith(kind) && p.tp >= cost && rnd() < 0.6) return { k: 'tech', tech: p.tech, cost };
+      if (t && t.kind.startsWith(kind) && p.tp >= cost && rnd() < 0.55) return { k: 'tech', tech: p.tech, cost };
     }
-    return { k: 'normal' };
+    return CMDS[role][rnd() < 0.5 ? 0 : 1];
   }
-  function power(p, c, role, kind) {
+  // 数値（テクニック）: 動きごとに使う能力が違う
+  function power(p, c) {
     const s = p.st;
-    let v;
-    if (kind === 'shot') v = role === 'atk' ? s.kick : s.guard + 6;
-    else v = role === 'atk' ? (s.body + s.speed) / 2 : (s.body + s.guard) / 2;
-    v *= 0.8 + rnd() * 0.4;
+    const base = {
+      dribble: s.body * 0.6 + s.speed * 0.4, feint: s.speed * 0.6 + s.kick * 0.4,
+      block: s.body * 0.6 + s.guard * 0.4, slide: s.speed * 0.5 + s.guard * 0.5,
+      shoot: s.kick, loop: s.kick * 0.85 + s.speed * 0.15,
+      catch: s.guard + 6, punch: s.body * 0.4 + s.guard * 0.7,
+    }[c.k] ?? (c.k === 'tech' ? null : 40);
+    let v = base ?? (p === G.battle.atk ? (G.battle.kind === 'shot' ? s.kick : (s.body + s.speed) / 2) : (G.battle.kind === 'shot' ? s.guard + 6 : (s.body + s.guard) / 2));
+    v *= 0.85 + rnd() * 0.3;
     if (c.k === 'tech') v += TECH_POW[c.tech][0] * (0.9 + rnd() * 0.2);
     return v;
   }
+  const BEATS = { feint: 'block', dribble: 'slide', loop: 'catch', shoot: 'punch' }; // 攻め側が読み勝つ組み合わせ
   function choose(c) {
     const B = G.battle;
     cmd.hidden = true;
-    const userKind = B.kind === 'shot' ? (B.user === 'atk' ? 'シュート' : 'キーパー') : B.user === 'atk' ? 'オフェンス' : 'ディフェンス';
-    const aiKind = B.kind === 'shot' ? (B.user === 'atk' ? 'キーパー' : 'シュート') : B.user === 'atk' ? 'ディフェンス' : 'オフェンス';
-    const mine = c, theirs = aiChoice(B[B.user === 'atk' ? 'def' : 'atk'], aiKind);
-    void userKind;
-    const atkC = B.user === 'atk' ? mine : theirs, defC = B.user === 'atk' ? theirs : mine;
+    const aiRole = { atk: 'def', def: 'atk', shot: 'keep', keep: 'shot' }[B.role];
+    const theirs = aiChoice(B[B.user === 'atk' ? 'def' : 'atk'], aiRole);
+    const atkC = B.user === 'atk' ? c : theirs, defC = B.user === 'atk' ? theirs : c;
     if (atkC.k === 'tech') B.atk.tp -= atkC.cost;
     if (defC.k === 'tech') B.def.tp -= defC.cost;
-    // パスは、うまく通るか、相手に取られるか
-    if (atkC.k === 'pass') {
-      const mate = bestMate(B.atk);
-      const ok = rnd() < 0.72 || !mate;
-      B.result = ok && mate ? { win: 'atk', pass: mate } : { win: 'def' };
-    } else {
-      let a = power(B.atk, atkC, 'atk', B.kind), d = power(B.def, defC, 'def', B.kind);
-      if (B.kind === 'shot') a *= clampN(1.25 - Math.abs(B.atk.z - attackZ(B.atk.side)) / 28, 0.55, 1.15);
-      B.pow = [Math.round(a), Math.round(d)];
-      B.result = { win: a >= d ? 'atk' : 'def' };
-    }
+    let a = power(B.atk, atkC), d = power(B.def, defC);
+    if (BEATS[atkC.k] === defC.k) a *= 1.25; // 読み勝ち
+    else if (atkC.k !== 'tech' && defC.k !== 'tech' && BEATS[atkC.k] !== defC.k) d *= 1.1; // 読み負け
+    if (B.kind === 'shot') a *= clampN(1.25 - Math.abs(B.atk.z - attackZ(B.atk.side)) / 28, 0.55, 1.15);
+    B.pow = [Math.round(a), Math.round(d)];
+    B.result = { win: a >= d ? 'atk' : 'def', punch: defC.k === 'punch' };
     // 演出: 負けた側の必殺技はカットインだけ、勝った側の必殺技は最後まで
     const seq = [];
     const winC = B.result.win === 'atk' ? atkC : defC, loseC = B.result.win === 'atk' ? defC : atkC;
@@ -256,7 +283,8 @@ export function createMatch(root) {
     if (winC.k === 'tech') seq.push({ tech: winC.tech, full: true });
     B.seq = seq;
     B.atkC = atkC; B.defC = defC;
-    nextFx();
+    // まず両方の数値を見せる
+    G.phase = 'reveal'; G.revealT = 1.1;
   }
   function nextFx() {
     const B = G.battle;
@@ -275,13 +303,9 @@ export function createMatch(root) {
     if (B.kind === 'shot') {
       // ボールをゴールへ飛ばし、着いたら決まる／止める
       const gz = attackZ(B.atk.side);
-      G.flight = { from: [B.atk.x, B.atk.z], to: [B.aimX, gz + (B.atk.side === 'home' ? -0.4 : 0.4)], t: 0, dur: 0.55, goal: win === 'atk', shooter: B.atk, keeper: B.def };
+      G.flight = { from: [B.atk.x, B.atk.z], to: [B.aimX, gz + (B.atk.side === 'home' ? -0.4 : 0.4)], t: 0, dur: 0.55, goal: win === 'atk', shooter: B.atk, keeper: B.def, punch: B.result.punch };
       G.ball.holder = null;
       G.phase = 'flight';
-    } else if (B.result.pass) {
-      pass(B.atk, B.result.pass);
-      B.def.stun = 0.8;
-      show('パスが通った！', 0.8, false);
     } else if (win === 'atk') {
       B.def.stun = 1.6;
       B.atk.dash = 0.8; B.atk.safe = 2.4; // 抜いた直後はしばらく次の相手とぶつからない
@@ -342,7 +366,13 @@ export function createMatch(root) {
       return;
     }
     if (G.phase === 'battle') return;
-    if (G.phase === 'kickoff') { if (G.msgT <= 0) G.phase = 'play'; return; }
+    if (G.phase === 'reveal') { G.revealT -= dt; if (G.revealT <= 0) nextFx(); return; }
+    if (G.phase === 'kickoff') {
+      // 相手のキックオフは、少し待ってから味方へパス
+      if (G.kickSide === 'away') { G.kickWait -= dt; if (G.kickWait <= 0) { const h = G.ball.holder; const m = team('away').filter((q) => q.pos === 'FW' && q !== h)[0]; pass(h, m); G.phase = 'play'; G.msgT = 0; } }
+      else { for (const p of G.home) if (p.path.length) { const q = p.path[0]; if (moveTo(p, q.x, q.z, dt)) p.path.shift(); } stepBall(dt); animate(dt); }
+      return;
+    }
     if (G.phase === 'goal') { if (G.msgT <= 0) kickoff(G.kickSide); return; }
     if (G.phase === 'half') { if (G.msgT <= 0) { G.half = 2; kickoff('away'); } return; }
     if (G.phase === 'end') return;
@@ -447,6 +477,12 @@ export function createMatch(root) {
       b.holder = null; b.vx = b.vz = 0;
       G.phase = 'goal'; G.kickSide = other(side);
       show(side === 'home' ? 'ゴール！！' : '決められた…', 2);
+    } else if (F.punch) {
+      // パンチング: ボールを前へはじく（だれのボールでもない）
+      const fwd = F.keeper.side === 'home' ? -1 : 1;
+      b.holder = null; b.x = F.keeper.x; b.z = F.keeper.z + fwd * 0.6; b.vx = (rnd() - 0.5) * 6; b.vz = fwd * 9; b.vy = 4; b.lastSide = F.keeper.side; b.kickT = 0.3;
+      G.phase = 'play';
+      show('はじいた！', 0.9, false);
     } else {
       give(F.keeper);
       G.phase = 'play';
@@ -487,12 +523,17 @@ export function createMatch(root) {
     octx.clearRect(0, 0, W, H);
     const P = new Px(octx);
     const c = G.ctrl;
-    // なぞった道筋
-    if (c && c.path.length && G.phase === 'play') {
-      let prev = proj(c.x, 0.05, c.z);
-      for (const q of c.path) { const s = proj(q.x, 0.05, q.z); if (prev && s) P.line(prev[0], prev[1], s[0], s[1], '#ffe14a', 2); prev = s; }
-      const end = c.path[c.path.length - 1], e = proj(end.x, 0.05, end.z);
-      if (e) P.ring(e[0], e[1], 4, 1, '#ffe14a', 2);
+    // 矢印（指で引いた道筋）: 縁どりのある太い線と、先の三角
+    if (G.phase === 'play' || G.phase === 'kickoff') for (const p of G.home) {
+      if (!p.path.length) continue;
+      const pts = [proj(p.x, 0.05, p.z), ...p.path.map((q) => proj(q.x, 0.05, q.z))].filter(Boolean);
+      if (pts.length < 2) continue;
+      const col = p === G.ball.holder ? '#ffe14a' : '#7cf07c';
+      for (const [w, cc] of [[5, '#1c3a1c'], [3, col]]) for (let i = 0; i < pts.length - 1; i++) P.line(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], cc, w);
+      const [ex, ey] = pts[pts.length - 1], [px, py] = pts[Math.max(0, pts.length - 3)];
+      const a = Math.atan2(ey - py, ex - px);
+      const tri = (r) => [[ex + Math.cos(a) * r, ey + Math.sin(a) * r], [ex + Math.cos(a + 2.4) * r, ey + Math.sin(a + 2.4) * r], [ex + Math.cos(a - 2.4) * r, ey + Math.sin(a - 2.4) * r]];
+      P.poly(tri(8), '#1c3a1c'); P.poly(tri(6), col);
     }
     // 操作する選手の印（頭の上の▼）
     if (c && G.phase !== 'fx') {
@@ -508,13 +549,15 @@ export function createMatch(root) {
     if (G.msg && G.msgT > 0) {
       const t = textSprite(G.msg.text, 16, '#ffffff', '#1c1822');
       const sc = G.msg.big ? 2 : 1;
-      octx.drawImage(t, Math.round(W / 2 - (t.width * sc) / 2), Math.round(H * 0.38 - (t.height * sc) / 2), t.width * sc, t.height * sc);
+      octx.drawImage(t, Math.round(W / 2 - (t.width * sc) / 2), Math.round(H * 0.16 - (t.height * sc) / 2), t.width * sc, t.height * sc);
     }
-    if (G.phase === 'battle') {
-      P.alpha(0.35, () => P.rect(0, 0, W, H, '#000'));
-      const t = textSprite(G.battle.kind === 'shot' ? (G.battle.user === 'atk' ? 'シュート！' : 'シュートが来る！') : G.battle.user === 'atk' ? 'ディフェンスが来た！' : 'ボールを奪え！', 16, '#ffe14a', '#1c1822');
-      octx.drawImage(t, Math.round(W / 2 - t.width / 2), 16);
+    if (G.phase === 'kickoff' && G.kickSide === 'home') {
+      for (const [i, line] of ['味方をタップでパス', '選手から引っぱって走らせる'].entries()) {
+        const t = textSprite(line, 16, '#ffe14a', '#1c1822');
+        octx.drawImage(t, Math.round(W / 2 - t.width / 2), Math.round(H * 0.16 + 24 + i * 18));
+      }
     }
+    if (G.phase === 'battle' || G.phase === 'reveal') P.alpha(0.3, () => P.rect(0, 0, W, H, '#000'));
   }
   const b = () => G.ball;
   function face(p, x, y, s, flip = false) {
@@ -539,13 +582,28 @@ export function createMatch(root) {
     if (B && (G.phase === 'battle' || G.phase === 'fx')) {
       // VS: 左が甘栗中、右が全能学園
       const home = B.atk.side === 'home' ? B.atk : B.def, away = home === B.atk ? B.def : B.atk;
-      P.rect(0, 32, W / 2 - 2, 120, '#5a2014'); P.rect(W / 2 + 2, 32, W / 2 - 2, 120, '#1e2a5a');
-      face(home, 4, 46, 1.5); face(away, W - 100, 46, 1.5, true);
-      const hn = textSprite(home.name, 16, '#ffffff', '#1c1822'), an = textSprite(away.name, 16, '#ffffff', '#1c1822');
-      tctx.drawImage(hn, 6, 34); tctx.drawImage(an, W - an.width - 6, 34);
+      // 斜めに分けた赤（甘栗中）と青（相手）
+      P.poly([[0, 32], [W / 2 + 14, 32], [W / 2 - 14, 152], [0, 152]], '#8a2a1a');
+      P.poly([[W / 2 + 18, 32], [W, 32], [W, 152], [W / 2 - 10, 152]], '#24357a');
+      P.poly([[0, 32], [W / 2 + 14, 32], [W / 2 + 10, 40], [0, 40]], '#c84a2a');
+      P.poly([[W / 2 + 18, 32], [W, 32], [W, 40], [W / 2 + 16, 40]], '#3a5ac8');
+      face(home, -4, 44, 1.5); face(away, W - 92, 44, 1.5, true);
+      // 名前の札
+      const plate = (p, x, right) => {
+        const t = textSprite(p.name, 16, '#ffffff', '#1c1822');
+        P.rect(x, 118, 96, 18, right ? '#1a2a60' : '#601a10'); P.rect(x, 118, 96, 1, '#ffffff');
+        tctx.drawImage(t, Math.round(right ? x + 92 - t.width : x + 4), 117);
+        tpBar(p, x, 140, 96);
+      };
+      plate(home, 2, false); plate(away, W - 98, true);
       const vs = textSprite('VS', 16, '#ffe14a', '#1c1822');
-      tctx.save(); tctx.imageSmoothingEnabled = false; tctx.drawImage(vs, W / 2 - vs.width, 70, vs.width * 2, vs.height * 2); tctx.restore();
-      tpBar(home, 4, 142, 100); tpBar(away, W - 104, 142, 100);
+      tctx.save(); tctx.imageSmoothingEnabled = false; tctx.drawImage(vs, W / 2 - vs.width, 56, vs.width * 2, vs.height * 2); tctx.restore();
+      // 選んだあと: 両者の数値（テクニック）
+      if (B.pow && (G.phase === 'reveal' || G.phase === 'fx')) {
+        const hp = home === B.atk ? B.pow[0] : B.pow[1], ap = home === B.atk ? B.pow[1] : B.pow[0];
+        const num = (v, x, win) => { const t = textSprite(String(v).padStart(3, '0'), 16, win ? '#ffd23f' : '#c8c8d0', '#1c1822'); tctx.save(); tctx.imageSmoothingEnabled = false; tctx.drawImage(t, x, 88, t.width * 2, t.height * 2); tctx.restore(); };
+        num(hp, 68, hp >= ap); num(ap, W - 68 - 56, ap > hp);
+      }
       return;
     }
     // ピッチの縮図
