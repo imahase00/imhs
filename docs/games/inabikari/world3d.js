@@ -496,14 +496,15 @@ export function buildMap3D(d3, maps2d) {
 // 描く: カメラは斜め上で固定。主人公（1マス16の座標）を追い、マップの外が映りすぎないようにする
 let glr = null, glFor = null, statics = null, staticsFor = null;
 const TINT = { day: [1, 1, 1], evening: [1, 0.8, 0.66], night: [0.36, 0.4, 0.72] };
-export function drawMap3D(canvas, m, actors) {
+export function drawMap3D(canvas, m, actors, opts = {}) {
   if (glFor !== canvas) { glr = createGL(canvas); glFor = canvas; staticsFor = null; }
   if (!glr) return false;
   if (staticsFor !== m) { statics = glr.upload(m.mesh); staticsFor = m; }
   const cam = m.def.cam ?? {};
   const pitch = ((cam.pitch ?? 60) * Math.PI) / 180, fovy = ((cam.fov ?? 46) * Math.PI) / 180, dist = cam.dist ?? 21;
   const aspect = canvas.width / canvas.height;
-  const hx = actors[0].x / T, hz = actors[0].y / T;
+  const focus = opts.focus ?? actors[0];
+  const hx = focus.x / T, hz = focus.y / T;
   const halfW = Math.tan(fovy / 2) * aspect * dist;
   const B = m.bounds;
   const tx0 = B.x1 - B.x0 <= halfW * 2 ? (B.x0 + B.x1) / 2 : Math.max(B.x0 + halfW, Math.min(B.x1 - halfW, hx));
@@ -517,6 +518,7 @@ export function drawMap3D(canvas, m, actors) {
   const eye = [target[0], target[1] + Math.sin(pitch) * dist, target[2] + Math.cos(pitch) * dist];
   const mvp = mat4mul(perspective(fovy, aspect, 0.5, 200), lookAt(eye, target, [0, 1, 0]));
   m.camInfo = { eye, target, fovy, aspect };
+  m.mvp = mvp;
   // 板は少し後ろへ傾けて、カメラにほぼ正面を向ける（傾けすぎると奥の壁にめりこむ）
   const up = [0, 1, -0.45];
   const dyn = new Mesh();
@@ -524,10 +526,23 @@ export function drawMap3D(canvas, m, actors) {
   for (const a of actors) {
     const gx = a.x / T, gz = a.y / T, gy = cellH(m, Math.floor(gx), Math.floor(gz - 0.1));
     plane3(dyn, TEX.shadow(), gx - 0.45, gz - 0.25, 0.9, 0.45, gy + 0.01);
-    billboard(dyn, sprite(a.L, a.dir, a.pose, a.f), gx, gz, up, FOOT + 1, gy);
+    billboard(dyn, sprite(a.L, a.dir, a.pose, a.f), gx, gz, up, FOOT + 1, gy + (a.lift ?? 0));
+  }
+  // そのほかの板（ボールなど）。y は地面からの高さ、shadow で足元に影
+  for (const e of opts.extras ?? []) {
+    if (e.shadow) plane3(dyn, TEX.shadow(), e.x - e.shadow / 2, e.z - e.shadow / 4, e.shadow, e.shadow / 2, 0.012);
+    billboard(dyn, e.cv, e.x, e.z, up, e.foot ?? e.cv.height, e.y ?? 0);
   }
   glr.frame(m.def.bg ?? [0, 0, 0], statics, dyn, mvp, TINT[m.def.tone] ?? TINT.day, m.def.tone === 'night' && m.def.light ? m.def.light : [0, 0, 0]);
   return true;
+}
+// 3Dの点が画面のどこに映るか（W×H の画面の座標）。最後に描いた画面のカメラで計算する
+export function projectPoint(m, x, y, z, W, H) {
+  const a = m.mvp;
+  if (!a) return null;
+  const cx = a[0] * x + a[4] * y + a[8] * z + a[12], cy = a[1] * x + a[5] * y + a[9] * z + a[13], cw = a[3] * x + a[7] * y + a[11] * z + a[15];
+  if (cw <= 0) return null;
+  return [((cx / cw + 1) / 2) * W, ((1 - cy / cw) / 2) * H];
 }
 // 画面の点（-1〜1）から、地面のどこを指しているか（マップのマス座標）を求める
 export function pickGround(m, nx, ny) {

@@ -5,10 +5,12 @@ import { MAPS, T } from './maps.js';
 import { LOOKS } from './sprites.js';
 import { TECHS, playTech, FRAME } from './fx.js';
 import { MAPS3D, buildMap3D, drawMap3D, pickGround } from './world3d.js';
+import { createMatch } from './match.js';
 
 const $ = (s) => document.querySelector(s);
 const state = { tab: 'maps', map: 0, tone: null, scale: 2 };
 let M = null;
+let match = null;
 const hero = { x: 0, y: 0, dir: 'down', f: 0, path: [], t: 0, goal: null };
 
 // --- タブ ---
@@ -18,7 +20,9 @@ function setTab(t) {
   for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-pressed', String(b.dataset.tab === t));
   $('#maps').hidden = t !== 'maps';
   $('#techs').hidden = t !== 'techs';
+  $('#match').hidden = t !== 'match';
   if (t === 'techs') techUI();
+  if (t === 'match' && !match) { match = createMatch($('#match .mframe')); window.__match = match; $('#m-reset').onclick = () => match.reset(); }
 }
 
 // --- マップ ---
@@ -261,6 +265,7 @@ function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   if (state.tab === 'maps') drawMapFrame(dt);
+  else if (state.tab === 'match') match?.step(dt);
   else if (player && !frozen) player.step(dt * speed);
   requestAnimationFrame(loop);
 }

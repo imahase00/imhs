@@ -1,6 +1,6 @@
 {
  "app": "imhs",
- "version": "fc86da80ae6e",
+ "version": "8300019515a0",
  "files": [
   "games.json",
   "games/drift-1/audio.js",
@@ -208,6 +208,7 @@
   "games/inabikari/img/faces.png",
   "games/inabikari/index.html",
   "games/inabikari/maps.js",
+  "games/inabikari/match.js",
   "games/inabikari/preview.js",
   "games/inabikari/px.js",
   "games/inabikari/save-schema.js",

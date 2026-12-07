@@ -11,12 +11,12 @@ const BY = FRAME.TOP + FRAME.GAP; // 下の画面の上端 160
 const PW = 240, PH = 720; // ピッチ（縦長）
 const GOAL_T = 44, GOAL_B = 676; // ゴールライン
 
-const FACE_IDS = ['yoneno', 'wakasugi', 'kikuchi', 'iwayama', 'dewa', 'kagemura', 'kotouge', 'kobayashi', 'kurusu', 'noda', 'kudo', 'wanaka',
+export const FACE_IDS = ['yoneno', 'wakasugi', 'kikuchi', 'iwayama', 'dewa', 'kagemura', 'kotouge', 'kobayashi', 'kurusu', 'noda', 'kudo', 'wanaka',
   'nehan', 'nanzoin', 'tsuhaguro', 'sho', 'nakano', 'hayashida', 'tsuchiya', 'kimura', 'suzumura', 'maehara', 'koga', 'nagatome',
   'mugino', 'mizuhara', 'tsuda', 'nishizawa', 'nanami', 'kamishiro', 'imhs', 'yoneno-shout', 'wakasugi-shout', 'nanzoin-grin', 'yoneno-cry', 'wakasugi-smile'];
 const faces = new Image();
 faces.src = globalThis.IB_FACES ?? 'img/faces.png';
-function drawFace(ctx, id, x, y, s = 2, flip = false) {
+export function drawFace(ctx, id, x, y, s = 2, flip = false) {
   const i = FACE_IDS.indexOf(id);
   if (i < 0 || !faces.complete) return;
   ctx.save();

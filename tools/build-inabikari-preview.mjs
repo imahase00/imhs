@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = join(ROOT, 'docs/games/inabikari');
-const FILES = ['px.js', 'sprites.js', 'maps.js', 'gl3d.js', 'world3d.js', 'fx.js', 'preview.js'];
+const FILES = ['px.js', 'sprites.js', 'maps.js', 'gl3d.js', 'world3d.js', 'fx.js', 'match.js', 'preview.js'];
 const FONT = join(ROOT, 'tools/fonts/DotGothic16-Regular.ttf'); // 原本（OFL）。使う文字だけをHTMLに入れる
 const OUT = join(ROOT, 'plans/inabikari/preview.html');
 const OUT_DOCS = join(SRC, 'index.html'); // 公開用（ランチャーの「イナビカリ α版」）
@@ -72,11 +72,27 @@ aside button small { display:block; color:var(--sub); font-size:11px; }
 #techs .stage { display:inline-block; background:#0c0d10; padding:10px; border-radius:18px; }
 #tech-canvas { height:min(calc(100vh - 150px), 1040px); aspect-ratio: 240 / 520; }
 .col { min-width:0; flex:1; }
+/* 試合デモ: 上3：下7 の2画面 */
+.mframe { position:relative; width:min(480px, calc(100vw - 24px), calc((100svh - 16px) * 0.4615)); aspect-ratio:240/520; background:#0c0d10; border-radius:10px; overflow:hidden; }
+.mframe canvas { image-rendering:pixelated; display:block; }
+.m-top { position:absolute; left:0; top:0; width:100%; height:29.231%; }
+.m-gap { position:absolute; left:0; top:29.231%; width:100%; height:1.539%; background:#24262e; }
+.m-bot { position:absolute; left:0; top:30.77%; width:100%; height:69.23%; }
+.m-bot canvas { position:absolute; inset:0; width:100%; height:100%; }
+.m-ov { touch-action:none; cursor:pointer; }
+.m-fx { position:absolute; inset:0; width:100%; height:100%; }
+.m-cmd { position:absolute; left:5%; right:5%; bottom:6%; display:flex; flex-direction:column; gap:8px; }
+.m-cmd button { font:inherit; font-size:20px; padding:10px 14px; text-align:center; background:#1e2638ee; border:2px solid #ffd23f; color:#fff; border-radius:8px; }
+.m-cmd button.tech { background:#5a2014ee; border-color:#ff8a4a; }
+.m-cmd button small { display:block; font-size:13px; color:#c8e8ff; }
+.m-cmd button:disabled { opacity:.45; }
+.mframe [hidden] { display:none !important; }
 @media (max-width: 760px) { main { flex-direction:column; padding:10px; } aside { width:100%; position:static; max-height:none; order:2; flex-direction:row; flex-wrap:wrap; } aside h3 { width:100%; } .col { order:1; width:100%; } .stage canvas { max-width:calc(100vw - 22px); height:auto !important; } #map-overlay { width:100% !important; height:100% !important; } #tech-canvas { height:auto; width:min(100%, 360px); } }
 </style></head><body>
 <header>${docs ? '<a class="back" href="../../index.html" aria-label="ランチャーへ戻る">←</a>' : ''}<h1>イナビカリ${docs ? ' α版' : ' デザイン確認'}</h1>
 <button data-tab="maps" aria-pressed="true">マップ</button>
-<button data-tab="techs" aria-pressed="false">必殺技の演出</button></header>
+<button data-tab="techs" aria-pressed="false">必殺技の演出</button>
+<button data-tab="match" aria-pressed="false">試合デモ</button></header>
 <section id="maps"><main>
 <aside id="map-list"></aside>
 <div class="col">
@@ -95,6 +111,17 @@ aside button small { display:block; color:var(--sub); font-size:11px; }
 <div class="opts"><button id="tech-replay">もう一度</button><label><input type="checkbox" id="tech-slow"> ゆっくり再生</label></div>
 <p class="info" id="tech-info"></p>
 <div class="stage"><canvas id="tech-canvas" width="240" height="520"></canvas></div>
+</div></main></section>
+<section id="match" hidden><main>
+<div class="col">
+<div class="opts"><button id="m-reset">はじめから</button></div>
+<p class="info">操作: ボールを持った選手から指でなぞると、その道筋を走ります。味方をタップするとパス、相手ゴール（光っている所）をタップするとシュート。守るときは、いちばん近い味方（▼）がボールへ向かいます。なぞればその道筋を走ります。敵とぶつかると時間が止まり、コマンドを選びます（必殺技は演出が流れます）。前後半2分ずつ。</p>
+<div class="mframe">
+<canvas class="m-top" width="240" height="152"></canvas>
+<div class="m-gap"></div>
+<div class="m-bot"><canvas class="m-gl" width="240" height="360"></canvas><canvas class="m-ov" width="240" height="360"></canvas><div class="m-cmd" hidden></div></div>
+<canvas class="m-fx" width="240" height="520" hidden></canvas>
+</div>
 </div></main></section>
 <script>globalThis.IB_FACES = 'data:image/png;base64,${faces}';</script>
 <script type="module">

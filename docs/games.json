@@ -82,12 +82,12 @@
     {
       "id": "inabikari",
       "title": "イナビカリ α版",
-      "subtitle": "超次元サッカーRPG（確認用）",
+      "subtitle": "超次元サッカーRPG（確認用・試合デモつき）",
       "cover": "games/inabikari/img/cover.webp",
       "entry": "games/inabikari/index.html",
       "saveModule": "games/inabikari/save-schema.js",
       "description": [
-        "制作中の超次元サッカーRPG「イナビカリ」の確認版です。町のマップを歩いたり、必殺技の演出を見たりできます。",
+        "制作中の超次元サッカーRPG「イナビカリ」の確認版です。町のマップを歩く、必殺技の演出を見る、試合を遊ぶ（デモ）ことができます。",
         "画面を押したまま引っぱると歩き、短くタップした場所へも歩きます。人をタップすると話しかけます。",
         "α版のため、進行は保存されません。"
       ]

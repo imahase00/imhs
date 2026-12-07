@@ -880,7 +880,7 @@ await step('パズトレ: 一覧の6本目から起動 → 導入 → 密林の�
   await page.tap('#views [data-view="cards"]');
 });
 
-await step('イナビカリ α版: 7本目から起動 → 3Dのマップで引っぱって歩く → 必殺技の演出を再生 → ランチャーへ戻る', async () => {
+await step('イナビカリ α版: 7本目から起動 → 3Dのマップで引っぱって歩く → 必殺技の演出 → 試合デモでドリブルとコマンド → ランチャーへ戻る', async () => {
   await page.goto(URL0, { waitUntil: 'networkidle0' });
   await page.tap('#views [data-view="grid"]');
   await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.tap('#grid [data-play="inabikari"]')]);
@@ -900,6 +900,21 @@ await step('イナビカリ α版: 7本目から起動 → 3Dのマップで引�
   assert.equal(await page.$$eval('#tech-list button', (b) => b.length), 27);
   await sleep(1500);
   await page.screenshot({ path: join(OUT, 'e2e-inabikari-tech.png') });
+  // 試合デモ: キックオフ → なぞってドリブル → 敵とぶつかるとコマンド → 選ぶと試合が続く
+  await page.tap('[data-tab="match"]');
+  await page.waitForFunction(() => window.__match?.state.phase === 'play', { timeout: 5000 });
+  const mov = await page.$eval('.m-ov', (c) => { const r = c.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
+  const hp = await page.evaluate(() => { const h = window.__match.state.ball.holder; return window.__match.screenOf(h.x, h.z); });
+  const hx = mov.x + (hp[0] / 240) * mov.w, hy = mov.y + (hp[1] / 360) * mov.h;
+  await page.touchscreen.touchStart(hx, hy);
+  for (let i = 1; i <= 10; i++) { await page.touchscreen.touchMove(hx + i, hy - i * 12); await sleep(30); }
+  await page.touchscreen.touchEnd();
+  await page.waitForFunction(() => window.__match.state.phase === 'battle', { timeout: 20000 });
+  assert.equal(await page.$$eval('.m-cmd button', (b) => b.filter((x) => x.offsetParent).length) >= 1, true, 'コマンドが出る');
+  await page.screenshot({ path: join(OUT, 'e2e-inabikari-match.png') });
+  await page.tap('.m-cmd button');
+  await page.waitForFunction(() => ['play', 'flight', 'fx'].includes(window.__match.state.phase), { timeout: 8000 });
+  assert.equal(await page.$eval('.m-cmd', (e) => e.hidden), true, '選んだらコマンドは消える');
   await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.tap('header .back')]);
   await page.tap('#views [data-view="cards"]');
 });
