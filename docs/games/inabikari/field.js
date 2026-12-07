@@ -53,14 +53,16 @@ export function createField(gl, ov, hooks) {
     F.looks = LOOKS_AT[place] ?? [];
     const h = F.hero;
     h.x = (x + 0.5) * T; h.y = (y + 0.9) * T; h.dir = dir ?? 'down'; h.path = []; h.goal = null; h.f = 0;
-    stick = null; input.x = input.y = 0;
+    stick = null; input.x = input.y = 0; F.safe = [x, y];
   };
   F.kit = false;
   F.setActors = (list, kit = false) => { F.kit = kit; F.actors = list.map((a) => ({ ...a, L: lookOf(a.who, kit) })); };
   F.cell = () => [Math.floor(F.hero.x / T), Math.floor((F.hero.y - 2) / T)];
   F.stop = () => { F.hero.path = []; F.hero.goal = null; stick = null; input.x = input.y = 0; keys.clear(); };
 
-  const walkable = (x, y) => !!F.M.walk[y]?.[x] && !F.actors.some((a) => a.x === x && a.y === y);
+  let ignoreHero = true;
+  const walkable = (x, y) => !!F.M.walk[y]?.[x] && !F.actors.some((a) => a.x === x && a.y === y && !a.hidden)
+    && (ignoreHero || !(F.cell()[0] === x && F.cell()[1] === y));
   function findPath(sx, sy, gx, gy, adjacent = false) {
     const W = F.M.W;
     const key = (x, y) => y * W + x;
@@ -84,6 +86,44 @@ export function createField(gl, ov, hooks) {
     return out.slice(1);
   }
   F.findPath = findPath;
+
+  // 台本で人を歩かせる: to はマス [x, y]、または 'hero'（主人公のとなりまで）。1秒に speed マス
+  F.addActor = (a) => { F.actors = F.actors.filter((q) => q.who !== a.who); F.actors.push({ ...a, L: lookOf(a.who, F.kit) }); };
+  F.removeActor = (who) => { F.actors = F.actors.filter((q) => q.who !== who); };
+  F.actor = (who) => F.actors.find((q) => q.who === who);
+  F.moveActor = (who, to, speed = 3.2) => new Promise((resolve) => {
+    const a = F.actor(who);
+    if (!a) { resolve(); return; }
+    ignoreHero = false;
+    const hero = to === 'hero';
+    const [tx, ty] = hero ? F.cell() : to;
+    a.hidden = true; // 自分のマスを空けて道を探す
+    // 主人公のところへは、なるべく横に並ぶ（上下に重なって見えないように）
+    let path = null;
+    if (hero) for (const [dx, dy] of [[-1, 0], [1, 0]]) { path ??= walkable(tx + dx, ty + dy) ? findPath(a.x, a.y, tx + dx, ty + dy) : null; }
+    path ??= findPath(a.x, a.y, tx, ty, hero) ?? [];
+    a.hidden = false;
+    ignoreHero = true;
+    let i = 0, fx = a.x, fy = a.y, t = 0;
+    const tick = () => {
+      if (i >= path.length) {
+        a.fx = a.fy = undefined; a.f = 0;
+        if (hero) a.dir = dirTo(F.hero.x / T - (a.x + 0.5), F.hero.y / T - (a.y + 0.9));
+        resolve(); return;
+      }
+      const [nx, ny] = path[i];
+      t += 1 / 60 * speed;
+      a.dir = dirTo(nx - fx, ny - fy);
+      const k = Math.min(1, t);
+      a.fx = fx + (nx - fx) * k; a.fy = fy + (ny - fy) * k; a.f = Math.floor(performance.now() / 160) % 4 + 1;
+      if (k >= 1) { fx = nx; fy = ny; a.x = nx; a.y = ny; t = 0; i++; }
+      requestAnimationFrame(tick);
+    };
+    tick();
+  });
+  // 止められた出口から、最後にいた出口の外のマスへ戻す
+  F.backOff = () => { if (F.safe) F.placeHero(F.safe[0], F.safe[1]); };
+  F.placeHero = (x, y, dir) => { const h = F.hero; h.x = (x + 0.5) * T; h.y = (y + 0.9) * T; h.dir = dir ?? h.dir; h.path = []; h.goal = null; };
 
   // タップした所にあるもの: 人 → 調べる物 → 扉 → 出口
   function thingAt(tx, ty) {
@@ -204,6 +244,7 @@ export function createField(gl, ov, hooks) {
     } else h.f = 0;
     const [cx, cy] = F.cell();
     const ex = F.links.find((l) => l.kind === 'exit' && inRect(l.rect, cx, cy));
+    if (!ex) F.safe = [cx, cy];
     if (ex && (manual || h.path.length === 0)) { F.stop(); hooks.onLink(ex); }
   };
 
@@ -211,7 +252,7 @@ export function createField(gl, ov, hooks) {
     if (!F.M) return;
     const h = F.hero;
     const people = [{ x: h.x, y: h.y, L: lookOf('yoneno', F.kit), dir: h.dir, pose: h.f ? 'walk' : 'stand', f: h.f }];
-    for (const a of F.actors) if (a.L && !a.hidden) people.push({ x: (a.x + 0.5) * T, y: (a.y + 0.9) * T, L: a.L, dir: a.dir ?? 'down', pose: 'stand', f: 0 });
+    for (const a of F.actors) if (a.L && !a.hidden) people.push({ x: ((a.fx ?? a.x) + 0.5) * T, y: ((a.fy ?? a.y) + 0.9) * T, L: a.L, dir: a.dir ?? 'down', pose: a.f ? 'walk' : 'stand', f: a.f ?? 0 });
     drawMap3D(gl, F.M, people, { focus: people[0] });
     octx.clearRect(0, 0, ov.width, ov.height);
     const s = ov.width / FRAME.W;
@@ -225,11 +266,12 @@ export function createField(gl, ov, hooks) {
   };
   // テスト用: マスが画面のどこに映っているか（下の画面の 0〜1）
   F.screenOf = (tx, ty) => {
+    let sx = 0, sy = 0, n = 0;
     for (let y = 0; y < FRAME.BOT; y += 2) for (let x = 0; x < FRAME.W; x += 2) {
       const hh = pickGround(F.M, (x / FRAME.W) * 2 - 1, 1 - (y / FRAME.BOT) * 2);
-      if (hh && Math.floor(hh[0]) === tx && Math.floor(hh[1]) === ty) return [x / FRAME.W, y / FRAME.BOT];
+      if (hh && Math.floor(hh[0]) === tx && Math.floor(hh[1]) === ty) { sx += x; sy += y; n++; }
     }
-    return null;
+    return n ? [sx / n / FRAME.W, sy / n / FRAME.BOT] : null; // そのマスが映っている範囲のまん中
   };
   return F;
 }

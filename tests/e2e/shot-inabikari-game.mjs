@@ -11,11 +11,42 @@ page.on('pageerror', (e) => console.log('pageerror', e.message));
 page.on('console', (m) => { if (m.type() === 'error') console.log('console', m.text()); });
 await page.goto(s.url + 'games/inabikari/index.html');
 await page.waitForFunction(() => window.__ib?.mode === 'title', { timeout: 15000 });
+// START=d2 で、2日目の朝のセーブを入れてから始める（開発用。ゲーム本体の機能ではない）
+const START = process.env.START;
+if (START === 'd2') {
+  await page.evaluate(async () => {
+    const st = await import('../../shared/storage.js');
+    const cur = await st.loadSave('inabikari');
+    await st.writeSave('inabikari', { schema: 2, data: { v: 2, step: 'd2_class', place: 'school', x: 15, y: 29, dir: 'up', flags: {}, playMs: 0 } }, cur?.rev ?? null);
+  });
+  await page.reload();
+  await page.waitForFunction(() => window.__ib?.mode === 'title', { timeout: 15000 });
+}
 let n = 0;
 const shot = (name) => page.screenshot({ path: join(OUT, `ibgame-${String(n++).padStart(2, '0')}-${name}.png`) });
 const P = player(page);
+async function day2() {
+  await sleep(800); await P.advance();
+  await P.go(15, 8); console.log(await P.state()); await shot('d2-class');
+  await P.tapCell(3, 9); await page.waitForFunction(() => window.__ib.msg?.who === 'teacher', { timeout: 20000 });
+  for (let i = 0; i < 4; i++) { await P.ib(() => document.querySelector('#game').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))); await sleep(400); }
+  await sleep(1500); await shot('d2-transfer');
+  await P.advance(); console.log(await P.state()); await shot('d2-lunch');
+  await P.go(4, 11); console.log(await P.state()); await shot('d2-after');
+  await P.go(21, 11); console.log(await P.state());
+  await P.go(15, 31); await P.go(31, 18); console.log(await P.state());
+  await P.tapCell(14, 13); await P.until(() => window.__ib.msg?.who === 'kikuchi'); await sleep(800); await shot('d2-kikuchi');
+  await P.advance(); console.log(await P.state());
+  await P.go(9, 5); console.log(await P.state()); await shot('d3-school');
+  await P.go(4, 16); console.log(await P.state());
+  await P.tapCell(3, 6); await P.until(() => window.__ib.msg?.text.includes('申し込み')); await sleep(800); await shot('d3-teacher');
+  await P.advance(); console.log(await P.state());
+  await P.go(6, 9); await shot('d3-end'); console.log(await P.state());
+  await browser.close(); await s.close(); process.exit(0);
+}
 await sleep(400); await shot('title');
 await page.click('#ui button');
+if (START === 'd2') await day2();
 await sleep(1200); await shot('room-talk');
 await P.advance();
 await P.go(4, 1); console.log('look', await P.state());

@@ -1,6 +1,6 @@
 {
  "app": "imhs",
- "version": "148ca53a8611",
+ "version": "2b65c66ded0f",
  "files": [
   "games.json",
   "games/drift-1/audio.js",

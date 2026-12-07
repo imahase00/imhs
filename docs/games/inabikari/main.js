@@ -111,6 +111,12 @@ async function exec(c) {
   if (c.wait) return sleep(c.wait);
   if (c.anim) return ANIMS[c.anim]?.();
   if (c.gather) return gather();
+  // 町の上の人の出入り
+  if (c.actor) return field.addActor(c.actor);
+  if (c.remove) return field.removeActor(c.remove);
+  if (c.move) return field.moveActor(c.move, c.to, c.speed);
+  if (c.turn) { const a = field.actor(c.turn); if (a) a.dir = c.dir; return; }
+  if (c.hero) return field.placeHero(...c.hero);
   if (c.save) return persist();
 }
 // 出来事: 場面に入ったとき（場面ごと・場所ごとに1回）
@@ -145,7 +151,7 @@ async function useLink(l) {
   if (busy) return;
   const st = step();
   const lock = st.lock?.[l.label];
-  if (lock) { await run([{ think: 'yoneno', t: lock }]); return; }
+  if (lock) { if (l.kind === 'exit') field.backOff(); await run([typeof lock === 'string' ? { think: 'yoneno', t: lock } : lock]); return; }
   sfx('door');
   const [to, x, y, dir] = l.to;
   const leave = st.leave?.[to];
@@ -269,7 +275,7 @@ function drawScene(dt) {
     caption.t += dt;
     const lines = wrap(caption.text, 13);
     lines.forEach((line, i) => { const t = textSprite(line, 16, '#ffffff', '#000000'); sctx.drawImage(t, Math.round(FRAME.W / 2 - t.width / 2), Math.round(FRAME.BOT / 2 - lines.length * 11 + i * 22)); });
-    if (caption.t > 1.6) advance();
+    if (caption.t > 1.4 + [...caption.text].length * 0.06) advance();
   }
 }
 
