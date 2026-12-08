@@ -4,12 +4,15 @@ import assert from 'node:assert/strict';
 import { STEPS, CAST, LINKS, PLACES, LOOKS_AT, FIRST_STEP, FIRST_POS, MEMBERS } from '../docs/games/inabikari/story.js';
 import { validate, upgrade, newSave, describe, SCHEMA } from '../docs/games/inabikari/save-schema.js';
 
-// 台本の命令をすべて並べる
+// 台本の命令をすべて並べる（はい・いいえや負けたときの台本の中も）
+function* walk(id, l) {
+  for (const c of [].concat(l ?? [])) { yield [id, c]; for (const k of ['yes', 'no', 'lose']) if (c[k]) yield* walk(id, c[k]); }
+}
 function* commands() {
   for (const [id, st] of Object.entries(STEPS)) {
     const lists = [st.done, ...Object.values(st.enter ?? {}), ...Object.values(st.leave ?? {}), ...Object.values(st.talk ?? {}), ...Object.values(st.lookOverride ?? {}),
       ...Object.values(st.actors ?? {}).flat().map((a) => a.talk)];
-    for (const l of lists) for (const c of [].concat(l ?? [])) yield [id, c];
+    for (const l of lists) yield* walk(id, l);
   }
   for (const looks of Object.values(LOOKS_AT)) for (const l of looks) for (const c of l.say) yield ['look', c];
 }
@@ -23,6 +26,8 @@ test('台本に出てくる人・場面・場所・一枚絵はすべて定義�
     if (c.bg) assert.ok(BG.includes(c.bg), `${id}: ${c.bg}`);
     if (c.actors) for (const a of c.actors) assert.ok(a.who in CAST, `${id}: ${a.who}`);
     if (c.say || c.think || c.sys) assert.ok((c.t ?? c.sys).length <= 70, `${id}: 長すぎるセリフ ${c.t ?? c.sys}`);
+    if (c.ask) assert.ok(c.yes && c.no, `${id}: はい・いいえの両方の台本`);
+    if (c.bgmove) assert.ok(c.to?.length === 2, `${id}: 歩く先`);
   }
 });
 

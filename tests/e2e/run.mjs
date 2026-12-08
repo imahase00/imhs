@@ -931,7 +931,19 @@ await step('イナビカリ α版: 7本目から起動 → タイトル → は�
   }
   await page.screenshot({ path: join(OUT, 'e2e-inabikari-mini.png') });
   await P.advance();
-  assert.equal(await page.evaluate(() => window.__ib.save.step), 'd4_week', 'ミニゲームに勝つと次の場面');
+  assert.equal(await page.evaluate(() => window.__ib.save.step), 'd4_river', 'ミニゲームに勝つと、一週間の練習の場面を見て河川敷へ');
+  // 一週間の練習: 河川敷で若杉を誘う → 前の夜に寝る → 試合の日、菊池に話しかけるとバスが来る → 南蔵院に話しかけると「はい・いいえ」
+  await P.go(15, 31); await P.go(31, 18);
+  await P.tapCell(14, 13); await P.until(() => window.__ib.save.step === 'd4_eve' && !window.__ib.busy);
+  await P.go(9, 5);
+  assert.deepEqual(await P.state(), { place: 'school', cell: [15, 29], step: 'd5_arrive' }, '試合の日の朝は校門から');
+  await P.tapCell(13, 25); await P.until(() => window.__ib.save.step === 'd5_ready' && !window.__ib.busy);
+  assert.equal(await page.evaluate(() => window.__ib.actors.length), 21, '全能学園の11人と甘栗中の10人がグラウンドに');
+  await P.tapCell(17, 18); await P.until(() => window.__ib.asking);
+  assert.equal(await page.$$eval('#ui button', (b) => b.map((x) => x.textContent).join('/')), 'はい/いいえ');
+  await page.$$eval('#ui button', (b) => b[1].click());
+  await P.advance();
+  assert.equal(await page.evaluate(() => window.__ib.asking), null, 'いいえを選ぶと、まだ始まらない');
   await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.tap('#game .back')]);
   // 必殺技と試合デモは確認ページで
   await page.goto(pathToFileURL(join(ROOT, 'plans/inabikari/preview.html')).href);

@@ -17,6 +17,18 @@ export const CAST = {
   kudo: { name: '工藤', face: 'kudo' },
   wanaka: { name: '和中', face: 'wanaka' },
   imhs: { name: 'IMHS', face: 'imhs' },
+  // 全能学園
+  nanzoin: { name: '南蔵院', face: 'nanzoin' },
+  tsuhaguro: { name: '津波黒', face: 'tsuhaguro' },
+  sho: { name: '庄', face: 'sho' },
+  nehan: { name: '涅槃', face: 'nehan' },
+  isurugi: { name: '石動', face: null },
+  makabe: { name: '真壁', face: null },
+  takatori: { name: '鷹取', face: null },
+  mikage: { name: '御影', face: null },
+  ichijo: { name: '一条', face: null },
+  kuga: { name: '久我', face: null },
+  kagura: { name: '神楽', face: null },
   mother: { name: '母', face: null },
   teacher: { name: '先生', face: null },
   oba: { name: '八百屋のおばちゃん', face: null },
@@ -34,7 +46,17 @@ export const EXTRA_LOOKS = {
   student1: { hair: '#2a2228', style: 'short', skin: 'light', team: 'student' },
   student2: { hair: '#4a3022', style: 'long', skin: 'light', team: 'student' },
   student3: { hair: '#1c1a22', style: 'pony', skin: 'light', team: 'student' },
+  // 全能学園の部員（名前だけの選手）
+  isurugi: { hair: '#1c1a22', style: 'flat', skin: 'light', team: 'zenno' },
+  makabe: { hair: '#2a2228', style: 'neat', skin: 'light', team: 'zenno' },
+  takatori: { hair: '#3a2a20', style: 'swept', skin: 'tan', team: 'zenno' },
+  mikage: { hair: '#16141c', style: 'short', skin: 'light', team: 'zenno' },
+  ichijo: { hair: '#4a3a5a', style: 'slick', skin: 'light', team: 'zenno' },
+  kuga: { hair: '#1c1a22', style: 'buzz', skin: 'light', team: 'zenno' },
+  kagura: { hair: '#5a3a2a', style: 'messy', skin: 'light', team: 'zenno' },
 };
+// 全能学園の11人（バスから降りる順）
+export const ZENNO = ['nanzoin', 'sho', 'tsuhaguro', 'nehan', 'isurugi', 'makabe', 'takatori', 'mikage', 'ichijo', 'kuga', 'kagura'];
 
 // --- 場所: MAPS3D の番号と、時間帯ごとの空の色 ---
 export const PLACES = {
@@ -87,7 +109,8 @@ export const LOOKS_AT = {
 // 台本の命令:
 //   { say: 人, t: 文, face?: 顔 }  会話 / { think: 人, t } 心の声 / { sys: 文 } 説明 / { caption: 文 } 暗転して文字
 //   { fade: 'out' | 'in' } / { bg: 一枚絵 | null } / { warp: [場所, x, y, 向き] } / { step: 次の場面 } / { set: しるし }
-//   { sfx: 音 } / { wait: 秒 } / { anim: 名前 } / { goal: 目的 }（場面の目的を上書き）/ { save: true }
+//   { sfx: 音 } / { wait: 秒 } / { anim: 名前 } / { save: true } / { bgmove: 人, to: [x, y], speed }（一枚絵の上で歩く）
+//   { ask: 問い, yes: 台本, no: 台本 }（はい・いいえ） / { match: 試合, lose: 負けたときの台本 }
 export const STEPS = {
   // 1-1 朝・剛の部屋
   d1_room: {
@@ -456,16 +479,161 @@ export const STEPS = {
         { say: 'kurusu', t: 'くっ……2年生、やるやないっすか' },
         { say: 'noda', t: '今の動き、記録しときました。……試合で使えそうです' },
         { say: 'yoneno', t: 'よーし！ この調子で一週間がんばるぞ！', face: 'yoneno-shout' },
-        { step: 'd4_week' },
+        { fade: 'out' }, { caption: '〜練習試合の4日前〜' }, { step: 'd4_week' }, { warp: ['school', 15, 21, 'up'] }, { fade: 'in' },
+        { say: 'kudo', t: 'もう一本！ 岩山、止めてみろ！' },
+        { say: 'iwayama', t: 'うおおっ！ ……と、届かんばい〜' },
+        { say: 'kotouge', t: 'キャプテン、全能学園の去年の試合の点差を調べました。……平均で、9点差です' },
+        { say: 'dewa', t: 'きゅ、9点……' },
+        { say: 'noda', t: 'それと、キャプテンの南蔵院 遥斗には『八十八ヶ砲』というシュートがあります' },
+        { say: 'noda', t: '……公式戦で、止めたキーパーはまだいません' },
+        { say: 'yoneno', t: '止めたやつがおらんなら、俺が最初になるだけたい！', face: 'yoneno-shout' },
+        { say: 'kurusu', t: '……キャプテンのそういうとこ、ちょっとだけ尊敬するっす' },
+        { fade: 'out' }, { caption: '〜練習試合の3日前・部活のあと〜' }, { step: 'd4_river' }, { warp: ['school', 15, 29, 'down'] }, { fade: 'in' },
+        { think: 'yoneno', t: '試合のこと、若杉にも言うとこ。今日も河川敷におるかもしれん' },
       ],
     },
     lock: { '通学路へ': '練習が先たい！', '教室': '練習が先たい！' },
   },
-  // ここから先（一週間の練習・試合当日）は次の段階で作る
+  // 一週間の練習（短い場面の切り替え）。ミニゲームのあと、そのままグラウンドの練習の場面へ
   d4_week: {
-    day: '数日後 放課後', goal: 'つづきは準備中です', kit: ['school', 'clubroom'], tone: { school: 'day', clubroom: 'day' },
-    actors: { school: [{ who: 'kikuchi', x: 13, y: 18, dir: 'down', talk: [{ say: 'kikuchi', t: 'ミニゲーム、楽しかったね' }] }] },
-    lock: { '通学路へ': { sys: 'ここから先（一週間の練習・試合当日）は、いま作っています。' } },
+    day: '練習試合の4日前', goal: '練習する', kit: ['school', 'clubroom'], tone: { school: 'day', clubroom: 'day' },
+    actors: {
+      school: [
+        { who: 'kikuchi', x: 13, y: 19, dir: 'up' }, { who: 'iwayama', x: 18, y: 14, dir: 'down' }, { who: 'dewa', x: 21, y: 20, dir: 'left' },
+        { who: 'kagemura', x: 11, y: 21, dir: 'up' }, { who: 'kotouge', x: 9, y: 23, dir: 'right' }, { who: 'kobayashi', x: 20, y: 21, dir: 'up' },
+        { who: 'kurusu', x: 16, y: 17, dir: 'up' }, { who: 'noda', x: 10, y: 23, dir: 'right' }, { who: 'kudo', x: 18, y: 18, dir: 'up' }, { who: 'wanaka', x: 22, y: 19, dir: 'left' },
+      ],
+    },
+  },
+  // 試合の3日前・部活のあと。河川敷で若杉をもう一度だけ誘う
+  d4_river: {
+    day: '練習試合の3日前 夕方', goal: '河川敷で若杉を誘う', target: ['riverbank', 14, 13], tone: { school: 'evening', town: 'evening', riverbank: 'evening' },
+    actors: { riverbank: [{ who: 'wakasugi', x: 14, y: 13, dir: 'up' }] },
+    ambient: { riverbank: 'kick' },
+    enter: { riverbank: [{ think: 'yoneno', t: 'やっぱり今日もおる……。よし、もう一回だけ' }] },
+    lock: { '剛の家': '先に河川敷たい', '教室': 'もう放課後たい', '部室': '今日の練習は終わった', '公園へ': '若杉に声かけてから行こ' },
+    talk: {
+      wakasugi: [
+        { say: 'yoneno', t: '若杉、来週、全能学園と練習試合するっちゃん。見に来るだけでもよかけん！' },
+        { say: 'wakasugi', t: '……全能学園？' },
+        { say: 'wakasugi', t: 'やめとけ。あいつらは、おまえらが相手にできるチームじゃない' },
+        { say: 'yoneno', t: 'やってみらんとわからんやろうが！', face: 'yoneno-shout' },
+        { say: 'wakasugi', t: '……わかるよ。俺は、わかる' },
+        { move: 'wakasugi', to: [25, 22], speed: 2.6 }, { remove: 'wakasugi' },
+        { think: 'yoneno', t: '「俺は、わかる」……か。あいつ、全能学園と戦ったことがあるとかな' },
+        { fade: 'out' }, { caption: '〜試合の前の夜〜' }, { step: 'd4_eve' }, { warp: ['room', 6, 9, 'up'] }, { fade: 'in' },
+      ],
+    },
+  },
+  d4_eve: {
+    day: '練習試合の前の夜', goal: '寝る', target: ['room', 9, 5], tone: { room: 'night', town: 'night' },
+    lock: { '家を出る': '明日は試合たい。早よ寝よ' },
+    lookOverride: {
+      'ベッド': [
+        { think: 'yoneno', t: 'いよいよ明日か……全国一の全能学園' },
+        { think: 'yoneno', t: 'どげなシュートでも、止めちゃる。……俺がゴールを守るったい' },
+        { fade: 'out' }, { sfx: 'sleep' }, { caption: '〜練習試合の日〜' },
+        { step: 'd5_arrive' }, { warp: ['school', 15, 29, 'up'] }, { fade: 'in' },
+        { think: 'yoneno', t: '試合まで、あと一時間……。みんなもう来とるかな' },
+      ],
+    },
+  },
+  // 4-1 試合当日の朝。校門の近くで待っている菊池に話しかけると、全能学園のバスが来る
+  d5_arrive: {
+    day: '練習試合の日 朝', goal: '校門の近くでみんなと待つ', target: ['school', 13, 25], kit: ['school', 'clubroom'], tone: { school: 'day', clubroom: 'day', town: 'day' },
+    actors: {
+      school: [
+        { who: 'kikuchi', x: 13, y: 25, dir: 'down' }, { who: 'iwayama', x: 11, y: 25, dir: 'right' }, { who: 'dewa', x: 12, y: 24, dir: 'down' },
+        { who: 'kagemura', x: 22, y: 24, dir: 'left' }, { who: 'kotouge', x: 18, y: 24, dir: 'down' }, { who: 'kobayashi', x: 19, y: 24, dir: 'left' },
+        { who: 'kurusu', x: 17, y: 23, dir: 'down' }, { who: 'noda', x: 10, y: 23, dir: 'right' }, { who: 'kudo', x: 22, y: 23, dir: 'down' }, { who: 'wanaka', x: 14, y: 23, dir: 'down' },
+      ],
+    },
+    talk: {
+      iwayama: [{ say: 'iwayama', t: '緊張して、朝ごはん三杯しか食べられんかったばい……' }],
+      dewa: [{ say: 'dewa', t: 'なあ剛先輩、今から腹痛くなったことにしてもよか？' }],
+      kagemura: [{ say: 'kagemura', t: '……昨日、眠れんかった' }],
+      kotouge: [{ say: 'kotouge', t: 'ライン、朝のうちに引き直しておきました。曲がってないはずです' }],
+      kobayashi: [{ say: 'kobayashi', t: '全能学園って、どんな人たちなんやろね〜。ちょっと楽しみ〜' }],
+      kurusu: [{ say: 'kurusu', t: '全国一だか何だか知らんっすけど、俺の足についてこれますかね' }],
+      noda: [{ say: 'noda', t: '全能学園、去年の公式戦は負けなしです。……一度も' }],
+      kudo: [{ say: 'kudo', t: '相手が誰だろうと、売られた試合は買う。それが筋ってもんよ' }],
+      wanaka: [{ say: 'wanaka', t: '明鏡止水！ 心を静めて、迎え撃ちます！' }],
+      kikuchi: [
+        { say: 'kikuchi', t: 'おはよ、剛。全能学園、もうすぐ着くって' },
+        { say: 'yoneno', t: 'おう。いよいよやな' },
+        { sfx: 'bus' }, { think: 'yoneno', t: '……ん？ なんの音や' },
+        { bg: 'school', kit: true, actors: [{ who: 'dewa', x: 40, y: 342, dir: 'up' }, { who: 'kikuchi', x: 84, y: 350, dir: 'up' }, { who: 'yoneno', x: 128, y: 354, dir: 'up' }, { who: 'iwayama', x: 182, y: 346, dir: 'up' }] },
+        { anim: 'busArrive' },
+        { say: 'dewa', t: 'な、なんかバス、ピカピカしとる……' },
+        { say: 'iwayama', t: 'おいたちは、自転車で来たとに……' },
+        { say: 'sho', t: 'うわ、ほんとに土のグラウンドじゃん。南蔵院、なんでこんなとこ選んだんだよ' },
+        { say: 'tsuhaguro', t: '……' },
+        { say: 'sho', t: 'いや、なんか言えよ！' },
+        { say: 'nehan', t: '……よき風が吹いておりますね' },
+        { bgmove: 'nanzoin', to: [128, 314], speed: 40 },
+        { say: 'nanzoin', t: '君が、米野 剛か' },
+        { say: 'yoneno', t: 'お、おう！ 甘栗中キャプテン、米野 剛ばい！ 今日はよろしく頼む！', face: 'yoneno-shout' },
+        { say: 'nanzoin', t: 'よろしく。……今日は、確かめに来ただけだ' },
+        { say: 'yoneno', t: '確かめる？ 何をや' },
+        { say: 'nanzoin', t: 'すぐにわかる', face: 'nanzoin-grin' },
+        { fade: 'out' }, { bg: null }, { step: 'd5_ready' }, { warp: ['school', 17, 22, 'up'] }, { fade: 'in' },
+        { think: 'yoneno', t: '若杉……やっぱり来んかったか' },
+        { think: 'yoneno', t: '……いや、今は試合に集中たい！' },
+      ],
+    },
+    lock: { '通学路へ': '試合はもうすぐたい！', '教室': '今日は試合の日たい', '部室': '準備はもうできとる' },
+  },
+  // 試合の前のグラウンド。全能学園のキャプテン（南蔵院）に話しかけると試合を始められる
+  d5_ready: {
+    day: '練習試合の日 朝', goal: '全能学園のキャプテンに話しかける', target: ['school', 17, 18], kit: ['school', 'clubroom'], tone: { school: 'day', clubroom: 'day', town: 'day' },
+    actors: {
+      school: [
+        { who: 'nanzoin', x: 17, y: 18, dir: 'down' }, { who: 'sho', x: 14, y: 17, dir: 'down' }, { who: 'tsuhaguro', x: 20, y: 17, dir: 'down' }, { who: 'nehan', x: 17, y: 14, dir: 'down' },
+        { who: 'isurugi', x: 11, y: 15, dir: 'down' }, { who: 'makabe', x: 13, y: 15, dir: 'down' }, { who: 'takatori', x: 15, y: 15, dir: 'down' },
+        { who: 'mikage', x: 19, y: 15, dir: 'down' }, { who: 'ichijo', x: 21, y: 15, dir: 'down' }, { who: 'kuga', x: 23, y: 15, dir: 'down' }, { who: 'kagura', x: 23, y: 17, dir: 'down' },
+        { who: 'kikuchi', x: 15, y: 22, dir: 'up' }, { who: 'dewa', x: 12, y: 22, dir: 'up' }, { who: 'iwayama', x: 13, y: 23, dir: 'up' },
+        { who: 'kagemura', x: 21, y: 23, dir: 'up' }, { who: 'kotouge', x: 22, y: 22, dir: 'up' }, { who: 'kobayashi', x: 20, y: 22, dir: 'up' },
+        { who: 'kurusu', x: 14, y: 24, dir: 'up' }, { who: 'noda', x: 11, y: 23, dir: 'up' }, { who: 'kudo', x: 19, y: 23, dir: 'up' }, { who: 'wanaka', x: 16, y: 24, dir: 'up' },
+      ],
+    },
+    talk: {
+      sho: [{ say: 'sho', t: 'よろしくー。……ってか、ほんとにここでやんの？ ボール、変な方に跳ねそう' }],
+      tsuhaguro: [{ say: 'tsuhaguro', t: '……' }, { think: 'yoneno', t: 'で、でかい……。目が合っただけで押しつぶされそうや' }],
+      nehan: [{ say: 'nehan', t: 'あなたが、あちらのキーパーですか。……よき手をしておられる' }],
+      isurugi: [{ say: 'isurugi', t: '前半で終わらせる。南蔵院さんが、そう言っていた' }],
+      makabe: [{ say: 'makabe', t: '甘栗中？ 地図で探しても、なかなか見つからなかったよ' }],
+      takatori: [{ say: 'takatori', t: '……' }],
+      mikage: [{ say: 'mikage', t: '練習試合でも、手は抜かない。それが全能学園だ' }],
+      ichijo: [{ say: 'ichijo', t: 'キャプテンがわざわざ選んだ相手だ。何かあるんだろうな' }],
+      kuga: [{ say: 'kuga', t: 'アップは済ませた。いつでもいいぞ' }],
+      kagura: [{ say: 'kagura', t: 'ここ、ベンチもないんだね……' }],
+      kikuchi: [{ say: 'kikuchi', t: '剛……。みんな、ちょっと固まっとる' }, { say: 'yoneno', t: '大丈夫たい。俺らは、俺らのサッカーをするだけや' }],
+      iwayama: [{ say: 'iwayama', t: '近くで見たら、みんな大人みたいばい……' }],
+      dewa: [{ say: 'dewa', t: 'あのでかい人、ほんとに中学生なん……？' }],
+      kagemura: [{ say: 'kagemura', t: '……あの坊主の人、さっきからずっと目つぶっとる' }],
+      kotouge: [{ say: 'kotouge', t: 'ユニフォームの金色、本物の刺繍ですね……' }],
+      kobayashi: [{ say: 'kobayashi', t: '白いユニフォーム、かっこよかね〜。汚れたら大変そう〜' }],
+      kurusu: [{ say: 'kurusu', t: '……ま、まあ、見た目だけなら負けてないっすよ' }],
+      noda: [{ say: 'noda', t: '14番が南蔵院 遥斗。全能学園のキャプテンで、司令塔です' }],
+      kudo: [{ say: 'kudo', t: '剛。行ってこい。キャプテン同士のあいさつだ' }],
+      wanaka: [{ say: 'wanaka', t: '堅忍不抜！ 最後まで、あきらめません！' }],
+      nanzoin: [
+        { say: 'nanzoin', t: '準備はいいか、米野 剛' },
+        {
+          ask: '練習試合を始めますか？',
+          yes: [
+            { say: 'yoneno', t: 'おう！ いつでも来い！', face: 'yoneno-shout' },
+            { say: 'nanzoin', t: '……始めよう' },
+            { sys: 'ここから先（全能学園との練習試合）は、いま作っています。次の更新をお待ちください。' },
+          ],
+          no: [
+            { say: 'yoneno', t: 'ちょ、ちょっと待ってくれ！' },
+            { say: 'nanzoin', t: 'かまわない。準備ができたら、声をかけてくれ' },
+          ],
+        },
+      ],
+    },
+    lock: { '通学路へ': '試合はもうすぐたい！', '教室': '今日は試合の日たい', '部室': '準備はもうできとる' },
   },
 };
 export const FIRST_STEP = 'd1_room';

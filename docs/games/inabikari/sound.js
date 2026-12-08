@@ -40,6 +40,8 @@ const SFX = {
   kick: () => { noise(0.18, 0.6, 0, 500); tone(140, 50, 0.2, 'sine', 0.6); },
   net: () => { noise(0.35, 0.3, 0, 2400); },
   sleep: () => { tone(523, 523, 0.25, 'triangle', 0.12); tone(392, 392, 0.25, 'triangle', 0.12, 0.25); tone(262, 262, 0.5, 'triangle', 0.12, 0.5); },
+  bus: () => { noise(2.6, 0.3, 0, 260); tone(62, 48, 2.6, 'sawtooth', 0.08); },
+  brake: () => { noise(0.7, 0.18, 0, 6000); },
   ok: () => { tone(784, 784, 0.08, 'square', 0.1); tone(1175, 1175, 0.12, 'square', 0.1, 0.08); },
 };
 export function sfx(name) {

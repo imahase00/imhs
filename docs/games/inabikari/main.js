@@ -3,7 +3,7 @@ import { FRAME } from './fx.js';
 import { MAPS } from './maps.js';
 import { sprite, SW, SH, FOOT } from './sprites.js';
 import { MAPS3D } from './world3d.js';
-import { STEPS, MEMBERS, FIRST_STEP, FIRST_POS, LINKS, PLACES } from './story.js';
+import { STEPS, MEMBERS, FIRST_STEP, FIRST_POS, LINKS, PLACES, ZENNO } from './story.js';
 import { createField, lookOf } from './field.js';
 import { drawFieldTop, drawTalkTop, drawTitleTop, wrap } from './top.js';
 import { textSprite } from './px.js';
@@ -27,7 +27,8 @@ let busy = 0;
 let msg = null;      // 会話 { kind, who, text, face, shown, done, resolve }
 let caption = null;  // 暗転中の文字 { text, t, resolve }
 let toast = null;    // 上の画面の一言 { text, t }
-const scene = { bg: null, actors: [], ball: null, fade: 0, shake: 0 };
+let asking = null;   // はい・いいえを選んでいる問い
+const scene = { bg: null, actors: [], ball: null, bus: null, fade: 0, shake: 0 };
 
 const IMG = {};
 function loadImg(name, src) {
@@ -94,6 +95,14 @@ async function run(cmds) {
   finally { busy--; }
   if (!busy) { await persist(); await checkEnter(); }
 }
+// はい・いいえ（下の画面にボタンを出す）
+function choose(text) {
+  return new Promise((resolve) => {
+    asking = text;
+    const pick = (v) => { asking = null; ui.replaceChildren(); resolve(v); };
+    confirmBox(text, () => pick(true), () => pick(false));
+  });
+}
 async function exec(c) {
   if (c.say) return say('say', c.say, c.t, c.face);
   if (c.think) return say('think', c.think, c.t, c.face);
@@ -102,10 +111,12 @@ async function exec(c) {
   if (c.fade) return tween(0.35, (k) => { scene.fade = c.fade === 'out' ? k : 1 - k; });
   if ('bg' in c) {
     scene.bg = c.bg ? IMG[`bg-${c.bg}`] ?? null : null;
-    scene.actors = (c.actors ?? []).map((a) => ({ ...a, L: lookOf(a.who), f: 0 }));
-    scene.ball = null;
+    scene.actors = (c.actors ?? []).map((a) => ({ ...a, L: lookOf(a.who, a.kit ?? !!c.kit), f: 0 }));
+    scene.ball = null; scene.bus = null;
     return;
   }
+  if (c.bgmove) return bgWalk(scene.actors.find((a) => a.who === c.bgmove), c.to, c.speed);
+  if (c.ask) { const yes = await choose(c.ask); for (const x of norm(yes ? c.yes : c.no)) await exec(x); return; }
   if (c.warp) return enterPlace(...c.warp);
   if (c.step) return setStep(c.step);
   if (c.set) { save.flags[c.set] = true; return; }
@@ -195,7 +206,36 @@ function gather() {
 }
 
 // 一枚絵の上の動き
+// 人を (x, y) まで歩かせる（speed: 1秒に進む点の数）
+async function bgWalk(a, [x1, y1], speed = 50) {
+  if (!a) return;
+  const x0 = a.x, y0 = a.y, dx = x1 - x0, dy = y1 - y0;
+  a.hidden = false;
+  a.dir = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'up' : 'down';
+  await tween(Math.max(0.2, Math.hypot(dx, dy) / speed), (k) => { a.x = x0 + dx * k; a.y = y0 + dy * k; a.f = k < 1 ? Math.floor(k * Math.hypot(dx, dy) / 6) % 4 + 1 : 0; });
+}
 const ANIMS = {
+  // 試合の日: 黒いバスが校門の前に止まり、全能学園の11人が一列に降りてくる
+  async busArrive() {
+    scene.bus = { x: -180, y: 168, door: 0 };
+    sfx('bus');
+    await tween(2.4, (k) => { scene.bus.x = -180 + 220 * (1 - (1 - k) ** 3); });
+    sfx('brake');
+    await sleep(0.6);
+    sfx('door'); scene.bus.door = 1;
+    await sleep(0.4);
+    const slots = [[128, 268], [80, 262], [176, 262], [128, 236], [28, 290], [64, 294], [100, 296], [156, 296], [192, 294], [226, 290], [212, 262]];
+    const walks = ZENNO.map((who, i) => (async () => {
+      await sleep(i * 0.32);
+      const a = { who, x: scene.bus.x + 140, y: 230, dir: 'down', L: lookOf(who, true), f: 0 };
+      scene.actors.push(a);
+      await bgWalk(a, [a.x, 244], 50);
+      await bgWalk(a, slots[i], 60);
+      a.dir = 'down';
+    })());
+    await Promise.all(walks);
+    await sleep(0.5);
+  },
   async boyShot() {
     const boy = scene.actors.find((a) => a.who === 'boy');
     scene.ball = { x: boy.x - 10, y: boy.y - 2, trail: [] };
@@ -273,6 +313,7 @@ function drawScene(dt) {
     const sh = scene.shake > 0 ? Math.round((Math.random() - 0.5) * 6 * scene.shake) : 0;
     scene.shake = Math.max(0, scene.shake - dt);
     sctx.drawImage(scene.bg, sh, 0);
+    if (scene.bus) drawBus(sctx, Math.round(scene.bus.x) + sh, scene.bus.y, scene.bus.door);
     for (const a of [...scene.actors].sort((p, q) => p.y - q.y)) {
       if (a.hidden || !a.L) continue;
       const cv = sprite(a.L, a.dir ?? 'down', a.f ? 'walk' : 'stand', a.f ?? 0);
@@ -294,6 +335,22 @@ function drawScene(dt) {
     lines.forEach((line, i) => { const t = textSprite(line, 16, '#ffffff', '#000000'); sctx.drawImage(t, Math.round(FRAME.W / 2 - t.width / 2), Math.round(FRAME.BOT / 2 - lines.length * 11 + i * 22)); });
     if (caption.t > 1.4 + [...caption.text].length * 0.06) advance();
   }
+}
+
+// 全能学園のバス（横から見た、黒くて金の線の大きなバス）
+function drawBus(c, x, y, door) {
+  const R = (px, py, w, h, col) => { c.fillStyle = col; c.fillRect(x + px, y + py, w, h); };
+  R(4, 52, 172, 6, 'rgba(20,10,0,0.35)');
+  R(0, 2, 176, 50, '#0e0e14'); R(2, 0, 170, 3, '#2a2a36'); R(0, 4, 176, 2, '#4a4a5c');
+  for (let i = 0; i < 4; i++) { R(50 + i * 21, 10, 18, 15, '#2c3448'); R(52 + i * 21, 11, 5, 4, '#8a9ab8'); }
+  R(6, 10, 40, 15, '#d8a930'); R(7, 11, 38, 13, '#0e0e14');
+  R(136, 8, 14, 42, door ? '#05050a' : '#1a1a24'); R(137, 10, 12, 16, door ? '#05050a' : '#2c3448');
+  R(154, 8, 20, 22, '#2c3448'); R(160, 10, 6, 6, '#a8b8d8');
+  R(0, 30, 176, 3, '#d8a930'); R(0, 36, 176, 1, '#8a6a20');
+  R(172, 38, 4, 5, '#fff0b0'); R(0, 40, 3, 4, '#c8303a');
+  const t = textSprite('全能学園', 9, '#e8c050');
+  c.drawImage(t, x + 26 - Math.round(t.width / 2), y + 17 - Math.round(t.height / 2));
+  for (const wx of [30, 128]) { c.fillStyle = '#050507'; c.beginPath(); c.arc(x + wx, y + 50, 8, 0, Math.PI * 2); c.fill(); R(wx - 3, 47, 6, 6, '#6a6a78'); }
 }
 
 // --- 入力: 会話中はどこを押しても次へ ---
@@ -451,6 +508,7 @@ window.__ib = {
   get save() { return structuredClone(save); },
   get msg() { return msg ? { kind: msg.kind, who: msg.who, text: msg.text } : null; },
   get busy() { return busy > 0 || !!msg || !!caption; },
+  get asking() { return asking; },
   get place() { return field.place; },
   get cell() { return field.cell(); },
   get match() { return match ? { state: match.state, screenOf: match.screenOf } : null; },
