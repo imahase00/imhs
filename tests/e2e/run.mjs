@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { launch, OUT, ROOT, IPHONE16, PC, sleep } from './helpers.mjs';
 import { playTurn } from './puztre-helpers.mjs';
 import { player } from './ib-play.mjs';
+import { playMatch } from './ib-match.mjs';
 import { pathToFileURL } from 'node:url';
 import { startServer } from '../../tools/serve.mjs';
 import * as R from '../../docs/games/merge-journey/rules.js';
@@ -908,6 +909,29 @@ await step('イナビカリ α版: 7本目から起動 → タイトル → は�
   await sleep(600);
   assert.deepEqual(await P.state(), { place: 'town', cell: [3, 17], step: 'd1_town' });
   assert.equal(await page.evaluate(() => window.__ib.busy), false, '見た会話はくり返さない');
+  // ミニゲーム: 部室のあとのセーブから。グラウンドで菊池に話しかける → 説明つきの試合 → 勝つと会話に戻って次の場面
+  await page.evaluate(async () => {
+    const st = await import('../../shared/storage.js');
+    const cur = await st.loadSave('inabikari');
+    await st.writeSave('inabikari', { schema: 2, data: { v: 2, step: 'd3_practice', place: 'school', x: 12, y: 18, dir: 'right', flags: {}, playMs: 0 } }, cur.rev);
+  });
+  await page.reload({ waitUntil: 'networkidle0' });
+  await page.waitForFunction(() => window.__ib?.mode === 'title', { timeout: 15000 });
+  await page.tap('#ui button');
+  await sleep(800);
+  await P.tapCell(13, 18);
+  await P.until(() => window.__ib.mode === 'match');
+  assert.equal(await page.evaluate(() => window.__ib.match.state.home.length + ':' + window.__ib.match.state.away.length), '5:6', '2年生5人 対 1年生6人');
+  assert.equal(await page.evaluate(() => !!window.__ib.match.state.note), true, '最初に操作の説明が出る');
+  for (let k = 0; k < 8; k++) {
+    await playMatch(page);
+    await P.until(() => window.__ib.msg || window.__ib.mode === 'match');
+    if (!(await page.evaluate(() => window.__ib.msg?.text ?? '')).includes('どうっすか')) break;
+    await P.until(() => window.__ib.mode === 'match');
+  }
+  await page.screenshot({ path: join(OUT, 'e2e-inabikari-mini.png') });
+  await P.advance();
+  assert.equal(await page.evaluate(() => window.__ib.save.step), 'd4_week', 'ミニゲームに勝つと次の場面');
   await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.tap('#game .back')]);
   // 必殺技と試合デモは確認ページで
   await page.goto(pathToFileURL(join(ROOT, 'plans/inabikari/preview.html')).href);

@@ -415,10 +415,57 @@ export const STEPS = {
     },
     lock: { '通学路へ': '部活に行かな', '教室': '部室はこっちやない' },
   },
-  // ここから先（ミニゲーム）は次の段階で作る
+  // 3-1 グラウンド（1年生 対 2年生のミニゲーム）。グラウンドで2年生と1年生に分かれて待っている。菊池に話しかけると始まる
   d3_practice: {
-    day: '数日後 放課後', goal: 'グラウンドで練習する（準備中）', kit: ['school', 'clubroom'], tone: { school: 'day', clubroom: 'day' },
-    lock: { 'グラウンドへ': { sys: 'ここから先（1年生と2年生のミニゲーム）は、いま作っています。' } },
+    day: '数日後 放課後', goal: 'グラウンドで菊池に話しかける', target: ['school', 13, 18], kit: ['school', 'clubroom'], tone: { school: 'day', clubroom: 'day' },
+    actors: {
+      school: [
+        { who: 'kikuchi', x: 13, y: 18, dir: 'down' }, { who: 'kagemura', x: 11, y: 19, dir: 'right' }, { who: 'kobayashi', x: 12, y: 20, dir: 'up' }, { who: 'kudo', x: 14, y: 20, dir: 'up' },
+        { who: 'iwayama', x: 20, y: 18, dir: 'left' }, { who: 'dewa', x: 21, y: 19, dir: 'left' }, { who: 'kotouge', x: 22, y: 18, dir: 'down' },
+        { who: 'kurusu', x: 19, y: 20, dir: 'left' }, { who: 'noda', x: 21, y: 21, dir: 'up' }, { who: 'wanaka', x: 22, y: 20, dir: 'left' },
+      ],
+    },
+    talk: {
+      kagemura: [{ say: 'kagemura', t: '……2年は5人、1年は6人。……ちょっと不利' }],
+      kobayashi: [{ say: 'kobayashi', t: 'ミニゲームって、なんかワクワクするね〜' }],
+      kudo: [{ say: 'kudo', t: '1年に負けるわけにはいかねえ。先輩の意地ってもんよ' }],
+      iwayama: [{ say: 'iwayama', t: 'おいがキーパーやるばい！ この体で、ゴールをふさぐったい！' }],
+      dewa: [{ say: 'dewa', t: '2年生に勝ったら、ジュースおごってもらえるっちゃろ？' }],
+      kotouge: [{ say: 'kotouge', t: 'ルールは、先に1点取ったほうの勝ちです' }],
+      kurusu: [{ say: 'kurusu', t: '1年の方が一人多いっすよ。2年生、負けても文句なしっすからね' }],
+      noda: [{ say: 'noda', t: '2年生の動き、よく見ておきます' }],
+      wanaka: [{ say: 'wanaka', t: '真剣勝負！ 先輩といえど、手加減はいたしません！' }],
+      kikuchi: [
+        { say: 'kikuchi', t: '剛、みんなそろったよ' },
+        { say: 'yoneno', t: 'よし！ 練習試合まで一週間。まずは1年対2年のミニゲームで、試合の感覚をつかむぞ！', face: 'yoneno-shout' },
+        { say: 'kurusu', t: '1年の方が一人多いっすよ。2年生、負けても文句なしっすからね' },
+        { say: 'kudo', t: '上等だ' },
+        { say: 'noda', t: '……作戦、考えておきます' },
+        { fade: 'out' },
+        {
+          match: 'mini',
+          lose: [
+            { fade: 'in' },
+            { say: 'kurusu', t: 'どうっすか、2年生！ 1年の勝ちっすね！' },
+            { say: 'yoneno', t: 'くっそー……もう一回や！', face: 'yoneno-shout' },
+            { sys: '何度でも挑戦できます。2回目からは、操作の説明は出ません。' },
+            { fade: 'out' },
+          ],
+        },
+        { fade: 'in' },
+        { say: 'kurusu', t: 'くっ……2年生、やるやないっすか' },
+        { say: 'noda', t: '今の動き、記録しときました。……試合で使えそうです' },
+        { say: 'yoneno', t: 'よーし！ この調子で一週間がんばるぞ！', face: 'yoneno-shout' },
+        { step: 'd4_week' },
+      ],
+    },
+    lock: { '通学路へ': '練習が先たい！', '教室': '練習が先たい！' },
+  },
+  // ここから先（一週間の練習・試合当日）は次の段階で作る
+  d4_week: {
+    day: '数日後 放課後', goal: 'つづきは準備中です', kit: ['school', 'clubroom'], tone: { school: 'day', clubroom: 'day' },
+    actors: { school: [{ who: 'kikuchi', x: 13, y: 18, dir: 'down', talk: [{ say: 'kikuchi', t: 'ミニゲーム、楽しかったね' }] }] },
+    lock: { '通学路へ': { sys: 'ここから先（一週間の練習・試合当日）は、いま作っています。' } },
   },
 };
 export const FIRST_STEP = 'd1_room';

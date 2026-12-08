@@ -1,5 +1,5 @@
-// イナビカリ: 試合（α版のデモ）
-// 3Dのピッチで 11対11。甘栗中は上（z が小さい方）へ攻める。
+// イナビカリ: 試合（試合デモ・ミニゲーム・物語の試合で共用）
+// 3Dのピッチ。自分たち（home）は上（z が小さい方）へ攻める。ピッチ・チーム・名前・時間・勝ち方は設定（cfg）で変える。
 // 操作: ボールを持った選手を指でなぞる → その道筋を走る / 味方をタップ → パス / 相手ゴールをタップ → シュート
 // 守るとき: いちばん近い味方が自動でボールへ向かう。なぞればその道筋を走る
 // 敵とぶつかる・シュートを打つと時間が止まり、コマンドを選ぶ（必殺技は演出を再生）
@@ -9,15 +9,20 @@ import { LOOKS, mobLook } from './sprites.js';
 import { TECHS, playTech, FRAME, drawFace, FACE_IDS } from './fx.js';
 import { MAPS3D, buildMap3D, drawMap3D, pickGround, projectPoint } from './world3d.js';
 import { Px, textSprite } from './px.js';
+import { drawTalkTop } from './top.js';
 
 // ピッチ（試合用のスタジアムのマス座標）。選手の大きさに対して広く取る（本家に近い広さ）
-const PITCH = { x0: 4, x1: 36, z0: 5, z1: 55, cx: 20, cz: 30, goalX0: 17, goalX1: 23 };
-const HALF_SEC = 150; // 前後半それぞれ（実時間の秒）
+const STADIUM_PITCH = { x0: 4, x1: 36, z0: 5, z1: 55, cx: 20, cz: 30, goalX0: 17, goalX1: 23 };
+// 学校のグラウンド（ミニゲーム用の小さいピッチ）
+const SCHOOL_PITCH = { x0: 4, x1: 26, z0: 5, z1: 39, cx: 15, cz: 22, goalX0: 12, goalX1: 18 };
+// いま使っているピッチと時間（試合は同時に1つだけなので、試合を作るときに入れ替える）
+let PITCH = STADIUM_PITCH;
+let HALF_SEC = 150; // 前後半それぞれ（実時間の秒）。0 なら時間切れなし
 // 転がるボールの減り方: 毎秒 BALL_DECEL ずつ一定に遅くなる（最後まで勢いが残る）。速さ v で蹴ると v²/(2·BALL_DECEL) 進んで止まる
 const BALL_DECEL = 4.5;
 const kickSpeed = (d) => Math.sqrt(2 * BALL_DECEL * d); // d 進んで止まる速さ
 const rollDist = (v) => (v * v) / (2 * BALL_DECEL);
-const SHOT_RANGE = 16; // ゴールラインからこの距離の中で、ゴールをタップするとシュート
+let SHOT_RANGE = 16; // ゴールラインからこの距離の中で、ゴールをタップするとシュート
 // 試合用のスタジアム: ピッチのまわりに観客席
 const MATCH_FIELD = (() => {
   const W = 40, H = 60, rows = [];
@@ -30,6 +35,20 @@ const MATCH_FIELD = (() => {
       ['goal', PITCH.goalX0, PITCH.z0 - 1, { w: 6 }], ['goal', PITCH.goalX0, PITCH.z1 - 1, { w: 6, flip: true }],
     ],
     margin(mesh, M) { const st = MAPS3D.find((m) => m.base === 7).margin; st(mesh, M); },
+  };
+})();
+// 学校のグラウンド: 土のピッチのまわりに芝とフェンス、木
+const SCHOOL_FIELD = (() => {
+  const P = SCHOOL_PITCH, W = 30, H = 44, rows = [];
+  for (let y = 0; y < H; y++) { let r = ''; for (let x = 0; x < W; x++) r += x >= P.x0 - 2 && x < P.x1 + 2 && y >= P.z0 - 2 && y < P.z1 + 2 ? 'd' : '.'; rows.push(r); }
+  return {
+    id: 'mini', name: 'グラウンド', tone: 'day', note: '', ground: rows, spots: [], start: [15, 22], bg: [0.55, 0.78, 0.95],
+    objs: [
+      ['field', P.x0, P.z0, { w: P.x1 - P.x0, h: P.z1 - P.z0 }],
+      ['goal', P.goalX0, P.z0 - 1, { w: 6 }], ['goal', P.goalX0, P.z1 - 1, { w: 6, flip: true }],
+      ['vfence', 0, 2, { h: 40 }], ['vfence', 29, 2, { h: 40 }],
+      ['bench', 0, 14], ['bench', 0, 26], ['ballbasket', 28, 20], ['tree', 27, 4], ['tree', 27, 33], ['sakura', 0, 3], ['sakura', 0, 36],
+    ],
   };
 })();
 // もとの配置（横24×縦38のピッチ）を、広いピッチへ写す
@@ -70,11 +89,53 @@ const TECH_POW = { daichi: [30, 25], fuma: [24, 20], yama: [26, 22], kyoki: [22,
 // 4-4-2 の基本の位置（甘栗中から見た向き。相手は上下を反転）
 const FORM = { GK: [[15, 40.6]], DF: [[7, 36], [12, 37], [18, 37], [23, 36]], MF: [[8, 30], [13, 31], [17, 31], [22, 30]], FW: [[12, 25.5], [18, 25.5]] };
 
+// ミニゲーム: 2年生（自分たち）5人 対 1年生 6人。先に1点取ったら勝ち。必殺技はまだ使えない
+// at: 自分たちから見たピッチの中の位置（横 0〜1、縦 0 が相手ゴール・1 が自分のゴール）
+const MINI_2NEN = [
+  { id: 'yoneno', pos: 'GK', no: 1, st: ST_(30, 55, 42, 64, 80), at: [0.5, 0.96] },
+  { id: 'kikuchi', pos: 'DF', no: 2, st: ST_(40, 52, 50, 56, 60), at: [0.3, 0.78] },
+  { id: 'kagemura', pos: 'DF', no: 5, st: ST_(36, 42, 55, 52, 40), at: [0.7, 0.78] },
+  { id: 'kobayashi', pos: 'FW', no: 7, st: ST_(48, 45, 60, 40, 60), at: [0.35, 0.58] },
+  { id: 'kudo', pos: 'FW', no: 11, st: ST_(66, 62, 50, 35, 70), at: [0.65, 0.58] },
+];
+const MINI_1NEN = [
+  { id: 'iwayama', pos: 'GK', no: 3, st: ST_(30, 70, 34, 64, 60), at: [0.5, 0.96] },
+  { id: 'dewa', pos: 'DF', no: 4, st: ST_(32, 36, 56, 42, 40), at: [0.3, 0.8] },
+  { id: 'kotouge', pos: 'DF', no: 6, st: ST_(36, 36, 44, 42, 40), at: [0.7, 0.8] },
+  { id: 'noda', pos: 'MF', no: 9, st: ST_(44, 36, 46, 38, 40), at: [0.5, 0.68] },
+  { id: 'kurusu', pos: 'FW', no: 8, st: ST_(50, 44, 58, 34, 70), at: [0.38, 0.58] },
+  { id: 'wanaka', pos: 'FW', no: 12, st: ST_(46, 46, 48, 36, 60), at: [0.62, 0.58] },
+];
+const NAMES_X = { wanaka: '和中' };
+// 試合の設定。DEMO は確認ページの試合デモ（11対11・前後半）
+const DEMO = { field: 'stadium', home: HOME, away: AWAY, names: ['甘栗中', '全能学園'], short: ['甘栗中', '全能'], homeTeam: ['amaguri', 'amaguriGK'], awayTeam: ['zenno', 'zennoGK'], halfSec: 150, techs: true };
+export const MINI = {
+  field: 'school', home: MINI_2NEN, away: MINI_1NEN, names: ['2年生', '1年生'], short: ['2年', '1年'], homeTeam: ['amaguri', 'amaguriGK'], awayTeam: ['bib', 'bib'],
+  halfSec: 0, goalsToWin: 1, techs: false, aiPower: 1,
+};
+// 操作の説明（出来事が起きたときに一度だけ）
+const TUTOR = {
+  start: ['1年生と2年生のミニゲーム。先に1点取ったチームの勝ち！', 'ボールを持った選手から、指で引っぱってみよう。引いた道のとおりに走るよ。'],
+  pass: ['味方をタップするとパス。何もない所をタップすると、そこへパスが出て、いちばん近い味方が取りに行くよ。'],
+  atk: ['相手とぶつかるとコマンドバトル！ 左右のどちらかを選ぼう。', 'ドリブルはスライディングに強く、フェイントはブロックに強い。読みが当たると有利になるよ。', 'まん中の「技」は必殺技。今はまだ使えない。'],
+  def: ['ボールを奪うコマンドバトル！ ブロックかスライディングを選ぼう。', '相手がフェイントならブロックは不利、ドリブルならスライディングは不利。読み合いだ！'],
+  keep: ['キーパーの剛がシュートを止める番！ キャッチかパンチングを選ぼう。', 'シュートにはパンチング、ループにはキャッチが強いよ。'],
+  shot: ['シュートのコマンドバトル！ シュートかループを選ぼう。', 'キーパーがキャッチならシュートが、パンチングならループが決まりやすいよ。'],
+  near: ['ゴールの近くまで来た！ 光っているゴールをタップすると、シュートを打てるよ。'],
+  defend: ['ボールを取られた！ ボールに近い味方は、自動で追いかけるよ。', 'ほかの選手も、引っぱればその道のとおりに走る。何人にでも指示できるよ。'],
+};
+
 const techById = (id) => TECHS.find((t) => t.id === id);
 const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
 const mdist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
-export function createMatch(root) {
+export function createMatch(root, cfgIn = {}) {
+  const cfg = { ...DEMO, ...cfgIn };
+  PITCH = cfg.field === 'school' ? SCHOOL_PITCH : STADIUM_PITCH;
+  HALF_SEC = cfg.halfSec;
+  SHOT_RANGE = Math.min(16, (PITCH.z1 - PITCH.z0) * 0.4);
+  const ac = new AbortController();
+  const on = { signal: ac.signal };
   const $ = (s) => root.querySelector(s);
   const topCv = $('.m-top'), gl = $('.m-gl'), ov = $('.m-ov'), fxCv = $('.m-fx'), cmd = $('.m-cmd');
   const tctx = topCv.getContext('2d');
@@ -82,7 +143,7 @@ export function createMatch(root) {
   const TP = new Px(tctx);
   const octx = ov.getContext('2d');
   octx.imageSmoothingEnabled = false;
-  const stadium = buildMap3D(MATCH_FIELD, MAPS);
+  const stadium = buildMap3D(cfg.field === 'school' ? SCHOOL_FIELD : MATCH_FIELD, MAPS);
   let G = null;
   let rnd = Math.random;
 
@@ -91,18 +152,22 @@ export function createMatch(root) {
     const counts = { GK: 0, DF: 0, MF: 0, FW: 0 };
     return list.map((p) => {
       const k = counts[p.pos]++;
-      const [bx, bz] = toPitch(...FORM[p.pos][k]);
+      const [bx, bz] = p.at ? [PITCH.x0 + p.at[0] * (PITCH.x1 - PITCH.x0), PITCH.z0 + p.at[1] * (PITCH.z1 - PITCH.z0)] : toPitch(...FORM[p.pos][k]);
       const base = side === 'home' ? [bx, bz] : [PITCH.x0 + PITCH.x1 - bx, PITCH.z0 + PITCH.z1 - bz];
       const look = LOOKS[p.id] ? { ...LOOKS[p.id] } : mobLook('zenno', p.no);
-      if (side === 'home') look.team = p.pos === 'GK' ? 'amaguriGK' : 'amaguri';
-      else look.team = p.pos === 'GK' ? 'zennoGK' : 'zenno';
-      return { ...p, name: NAMES_M[p.id] ?? p.name, side, base, x: base[0], z: base[1], tp: p.st.tp, L: look, dir: side === 'home' ? 'up' : 'down', f: 0, t: 0, stun: 0, path: [], moving: false };
+      const kit = side === 'home' ? cfg.homeTeam : cfg.awayTeam;
+      look.team = p.pos === 'GK' ? kit[1] : kit[0];
+      // 相手の能力は cfg.aiPower 倍（ミニゲームを勝ちやすく）
+      const st = side === 'away' && cfg.aiPower ? Object.fromEntries(Object.entries(p.st).map(([k2, v]) => [k2, k2 === 'tp' ? v : Math.round(v * cfg.aiPower)])) : p.st;
+      return { ...p, st, tech: cfg.techs ? p.tech : undefined, name: NAMES_M[p.id] ?? NAMES_X[p.id] ?? p.name, side, base, x: base[0], z: base[1], tp: p.st.tp, L: look, dir: side === 'home' ? 'up' : 'down', f: 0, t: 0, stun: 0, path: [], moving: false };
     });
   }
   function newGame() {
-    G = { home: makeTeam(HOME, 'home'), away: makeTeam(AWAY, 'away'), score: [0, 0], time: 0, half: 1, phase: 'kickoff', msg: null, msgT: 0,
-      ball: { x: PITCH.cx, z: PITCH.cz, y: 0, vx: 0, vz: 0, vy: 0, holder: null, lastSide: null, kickT: 0, spin: 0 }, cool: 0, battle: null, fx: null, flight: null, ctrl: null, kickSide: 'home' };
+    G = { home: makeTeam(cfg.home, 'home'), away: makeTeam(cfg.away, 'away'), score: [0, 0], time: 0, half: 1, phase: 'kickoff', msg: null, msgT: 0,
+      ball: { x: PITCH.cx, z: PITCH.cz, y: 0, vx: 0, vz: 0, vy: 0, holder: null, lastSide: null, kickT: 0, spin: 0 }, cool: 0, battle: null, fx: null, flight: null, ctrl: null, kickSide: 'home',
+      note: null, seen: new Set(), playT: 0 };
     kickoff('home');
+    tutor('start');
   }
   const all = () => [...G.home, ...G.away];
   const team = (side) => (side === 'home' ? G.home : G.away);
@@ -116,7 +181,7 @@ export function createMatch(root) {
     give(fws[0]);
     // ボールを蹴るまで時間は止まったまま（相手も動かない）
     G.phase = 'kickoff'; G.kickSide = side; G.kickWait = 1.4; G.restart = 'kickoff';
-    show(side === 'home' ? 'キックオフ！' : '全能学園のキックオフ', 99);
+    show(side === 'home' ? 'キックオフ！' : `${cfg.names[1]}のキックオフ`, 99);
   }
   // ボールが外に出たら: タッチラインはスローイン、ゴールラインはゴールキックかコーナーキック（ファウル・オフサイドはなし）
   // キックオフと同じく、蹴る（投げる）まで時間は止まる。再開はパスだけ（持ったまま走れない）
@@ -151,6 +216,18 @@ export function createMatch(root) {
     if (p.side === 'home' && p.pos !== 'GK') G.ctrl = p;
   }
   function show(text, sec = 1.2, big = true) { G.msg = { text, big }; G.msgT = sec; }
+  // 操作の説明: 出ているあいだは試合を止め、画面を押すと次へ。then は説明が終わったあとにすること
+  function tutor(key, then) {
+    if (!cfg.tutorial || G.seen.has(key) || !TUTOR[key]) { then?.(); return; }
+    G.seen.add(key);
+    G.note = { lines: TUTOR[key], i: 0, then };
+  }
+  function nextNote() {
+    const n = G.note;
+    if (++n.i < n.lines.length) return;
+    G.note = null;
+    n.then?.();
+  }
 
   // --- 入力 ---
   // ・味方の選手から指で引っぱる → その選手の矢印（道筋）。何人にでも出せて、どの選手も矢印どおりに走る
@@ -173,11 +250,13 @@ export function createMatch(root) {
   }
   const canTouch = () => G && (G.phase === 'play' || (G.phase === 'kickoff' && G.kickSide === 'home'));
   ov.addEventListener('pointerdown', (e) => {
+    if (G?.note) { nextNote(); return; }
     if (!canTouch()) return;
     const [x, y] = toLocal(e);
     touch = { id: e.pointerId, x, y, t: performance.now(), moved: 0, pts: [], who: homeAt(x, y) };
     ov.setPointerCapture?.(e.pointerId);
-  });
+  }, on);
+  topCv.addEventListener('pointerdown', () => { if (G?.note) nextNote(); }, on);
   ov.addEventListener('pointermove', (e) => {
     if (!touch || e.pointerId !== touch.id) return;
     const [x, y] = toLocal(e);
@@ -189,7 +268,7 @@ export function createMatch(root) {
       touch.who.path = touch.pts.map(([px, pz]) => ({ x: clampN(px, PITCH.x0 + 0.3, PITCH.x1 - 0.3), z: clampN(pz, PITCH.z0 + 0.3, PITCH.z1 - 0.3) }));
       if (touch.who === G.ball.holder) { if (G.phase === 'kickoff' && G.restart !== 'kickoff') touch.who.path = []; else startPlay(); }
     }
-  });
+  }, on);
   const endTouch = (e) => {
     if (!touch || e.pointerId !== touch.id) return;
     const tap = touch.moved <= 8 && performance.now() - touch.t < 400;
@@ -197,8 +276,8 @@ export function createMatch(root) {
     touch = null;
     if (tap && canTouch()) onTap(x, y);
   };
-  ov.addEventListener('pointerup', endTouch);
-  ov.addEventListener('pointercancel', endTouch);
+  ov.addEventListener('pointerup', endTouch, on);
+  ov.addEventListener('pointercancel', endTouch, on);
 
   function onTap(sx, sy) {
     const h = G.ball.holder;
@@ -270,7 +349,8 @@ export function createMatch(root) {
       const t = techById(me.tech);
       if (t && t.kind.startsWith(kind)) B.tech = { k: 'tech', tech: me.tech, label: t.name, cost: TECH_POW[me.tech][1], ok: me.tp >= TECH_POW[me.tech][1] };
     }
-    renderCmd();
+    cmd.hidden = true;
+    tutor(role, renderCmd);
   }
   function renderCmd() {
     const B = G.battle;
@@ -427,6 +507,7 @@ export function createMatch(root) {
     }
     if (G.phase === 'battle') return;
     if (G.phase === 'reveal') { G.revealT -= dt; if (G.revealT <= 0) nextFx(); return; }
+    if (G.note) return;
     if (G.phase === 'kickoff') {
       // 相手のキックオフは、少し待ってから味方へパス
       if (G.kickSide === 'away') { G.kickWait -= dt; if (G.kickWait <= 0) { const h = G.ball.holder; const m = G.restart === 'kickoff' ? team('away').filter((q) => q.pos === 'FW' && q !== h)[0] : bestMate(h); pass(h, m); G.phase = 'play'; G.msgT = 0; } }
@@ -435,15 +516,28 @@ export function createMatch(root) {
     }
     if (G.phase === 'goal') { if (G.msgT <= 0) kickoff(G.kickSide); return; }
     if (G.phase === 'half') { if (G.msgT <= 0) { G.half = 2; kickoff('away'); } return; }
-    if (G.phase === 'end') return;
+    if (G.phase === 'end') {
+      if (G.endT != null) { G.endT -= dt; if (G.endT <= 0 && !G.ended) { G.ended = true; cfg.onEnd?.({ win: G.score[0] > G.score[1], score: [...G.score] }); } }
+      return;
+    }
     if (G.phase === 'flight') { stepFlight(dt); animate(dt); return; }
+    if (G.note) return; // 説明が出ているあいだは止まる
     G.time += dt;
-    if (G.time >= HALF_SEC * G.half) {
+    G.playT += dt;
+    if (HALF_SEC && G.time >= HALF_SEC * G.half) {
       if (G.half === 1) { G.phase = 'half'; show('前半終了', 2); return; }
-      G.phase = 'end'; show(`試合終了  ${G.score[0]} - ${G.score[1]}`, 99); endButton(); return;
+      G.phase = 'end'; show(`試合終了  ${G.score[0]} - ${G.score[1]}`, 99);
+      if (cfg.onEnd) { G.endT = 2.2; } else endButton();
+      return;
     }
     G.cool = Math.max(0, G.cool - dt);
     const b = G.ball;
+    if (cfg.tutorial) {
+      if (b.holder?.side === 'home' && G.playT > 2.5) tutor('pass');
+      if (b.holder?.side === 'home' && b.holder.pos !== 'GK' && b.holder.z - PITCH.z0 < SHOT_RANGE) tutor('near');
+      if (b.holder?.side === 'away') tutor('defend');
+      if (G.note) return;
+    }
     for (const p of all()) { p.stun = Math.max(0, p.stun - dt); p.dash = Math.max(0, (p.dash ?? 0) - dt); p.safe = Math.max(0, (p.safe ?? 0) - dt); p.tp = Math.min(p.st.tp, p.tp + dt * 0.8); }
     // 操作する選手: ボールを持っていればその選手、守っているときはボールにいちばん近い味方
     if (!(b.holder && b.holder.side === 'home')) {
@@ -550,6 +644,7 @@ export function createMatch(root) {
       b.holder = null; b.vx = b.vz = 0;
       G.phase = 'goal'; G.kickSide = other(side);
       show(side === 'home' ? 'ゴール！！' : '決められた…', 2);
+      if (cfg.goalsToWin && G.score[side === 'home' ? 0 : 1] >= cfg.goalsToWin) { G.phase = 'end'; G.endT = 2.2; }
     } else if (F.punch) {
       // パンチング: ボールを前へはじく（だれのボールでもない）
       const fwd = F.keeper.side === 'home' ? -1 : 1;
@@ -620,12 +715,12 @@ export function createMatch(root) {
       if (a && z) P.alpha(0.5 + 0.3 * Math.sin(performance.now() / 200), () => P.rect(a[0], a[1] - 2, z[0] - a[0], 3, '#ff7a4a'));
     }
     // 文字
-    if (G.msg && G.msgT > 0) {
+    if (G.msg && G.msgT > 0 && !G.note) {
       const t = textSprite(G.msg.text, 16, '#ffffff', '#1c1822');
       const sc = G.msg.big ? 2 : 1;
       octx.drawImage(t, Math.round(W / 2 - (t.width * sc) / 2), Math.round(H * 0.16 - (t.height * sc) / 2), t.width * sc, t.height * sc);
     }
-    if (G.phase === 'kickoff' && G.kickSide === 'home') {
+    if (G.phase === 'kickoff' && G.kickSide === 'home' && !G.note) {
       for (const [i, line] of (G.restart === 'kickoff' ? ['タップでパス', '選手から引っぱって走らせる'] : ['タップでパスして再開']).entries()) {
         const t = textSprite(line, 16, '#ffe14a', '#1c1822');
         octx.drawImage(t, Math.round(W / 2 - t.width / 2), Math.round(H * 0.16 + 24 + i * 18));
@@ -643,14 +738,15 @@ export function createMatch(root) {
   }
   function drawTop() {
     const P = TP;
+    if (G.note) { drawTalkTop(tctx, { kind: 'sys', text: G.note.lines[G.note.i], shown: 999, done: true }); return; }
     P.rect(0, 0, W, FRAME.TOP, '#10141e');
     for (let y = 0; y < FRAME.TOP; y += 2) P.rect(0, y, W, 1, '#121826');
     // スコアと時間
     P.rect(4, 4, 232, 24, '#1e2638'); P.rect(4, 4, 232, 1, '#3a4660');
-    const a = textSprite('甘栗中', 16, '#ffffff'), sc = textSprite(`${G.score[0]}-${G.score[1]}`, 16, '#ffd23f'), z = textSprite('全能', 16, '#ffffff');
+    const a = textSprite(cfg.short[0], 16, '#ffffff'), sc = textSprite(`${G.score[0]}-${G.score[1]}`, 16, '#ffd23f'), z = textSprite(cfg.short[1], 16, '#ffffff');
     tctx.drawImage(a, 6, 5); tctx.drawImage(sc, 8 + a.width, 5); tctx.drawImage(z, 10 + a.width + sc.width, 5);
-    const min = Math.min(MATCH_MIN * G.half, Math.floor((G.time / HALF_SEC) * MATCH_MIN));
-    const tm = textSprite(`${G.half === 1 ? '前半' : '後半'}${String(min).padStart(2, '0')}分`, 16, '#c8d0e0');
+    const min = HALF_SEC ? Math.min(MATCH_MIN * G.half, Math.floor((G.time / HALF_SEC) * MATCH_MIN)) : 0;
+    const tm = textSprite(HALF_SEC ? `${G.half === 1 ? '前半' : '後半'}${String(min).padStart(2, '0')}分` : `先に${cfg.goalsToWin}点`, 16, '#c8d0e0');
     tctx.drawImage(tm, 236 - tm.width, 5);
     const B = G.battle;
     if (B && (G.phase === 'battle' || G.phase === 'fx')) {
@@ -682,10 +778,10 @@ export function createMatch(root) {
     }
     // ピッチの縮図
     const mx = 6, my = 34, mw = 62, mh = 114;
-    P.rect(mx - 2, my - 2, mw + 4, mh + 4, '#2a3348'); P.rect(mx, my, mw, mh, '#2f7a34');
+    P.rect(mx - 2, my - 2, mw + 4, mh + 4, '#2a3348'); P.rect(mx, my, mw, mh, cfg.field === 'school' ? '#a8865a' : '#2f7a34');
     P.rect(mx, my + mh / 2, mw, 1, '#7ac06a'); P.ring(mx + mw / 2, my + mh / 2, 7, 1, '#7ac06a');
     const kx = mw / (PITCH.x1 - PITCH.x0), kz = mh / (PITCH.z1 - PITCH.z0);
-    for (const p of all()) P.rect(mx + (p.x - PITCH.x0) * kx - 1, my + (p.z - PITCH.z0) * kz - 1, 3, 3, p.side === 'home' ? '#ff7a4a' : '#e8e8f0');
+    for (const p of all()) P.rect(mx + (p.x - PITCH.x0) * kx - 1, my + (p.z - PITCH.z0) * kz - 1, 3, 3, p.side === 'home' ? '#ff7a4a' : cfg.awayTeam[0] === 'bib' ? '#f0e040' : '#e8e8f0');
     P.rect(mx + (G.ball.x - PITCH.x0) * kx - 1, my + (G.ball.z - PITCH.z0) * kz - 1, 2, 2, '#ffd23f');
     // 操作する選手
     const c = G.ctrl;
@@ -709,6 +805,7 @@ export function createMatch(root) {
   newGame();
   return {
     step(dt) { step(dt); draw(); },
+    destroy() { ac.abort(); cmd.hidden = true; fxCv.hidden = true; },
     get state() { return G; },
     reset: newGame,
     // テスト用: 指定の操作をそのまま行う

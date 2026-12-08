@@ -24,6 +24,8 @@ export const UNIFORM = {
   edogawa: { shirt: '#1e9a92', dark: '#126c66', trim: '#ffffff', shorts: '#ffffff', socks: '#1e9a92' },
   suit: { shirt: '#232a4a', dark: '#161a32', trim: '#e8e8f0', shorts: '#232a4a', socks: '#232a4a', shoes: '#141418', tie: '#3a4a9a' },
   casual: { shirt: '#e8e2d4', dark: '#bdb4a2', trim: '#e8e2d4', shorts: '#3a4a6a', socks: '#e8e2d4' },
+  // ミニゲームの1年生: 練習着の上に黄色いビブス
+  bib: { shirt: '#e8cc2a', dark: '#b89a18', trim: '#a4452a', shorts: '#4a2418', socks: '#a4452a' },
   student: { shirt: '#20222e', dark: '#12131a', trim: '#e8e8ee', shorts: '#20222e', socks: '#20222e', shoes: '#2a1e18' },
 };
 

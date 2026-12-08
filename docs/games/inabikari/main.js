@@ -12,6 +12,7 @@ import { loadSave, writeSave, holdGameLock, ConflictError } from '../../shared/s
 import { getAudioSettings } from '../../shared/settings.js';
 import { initServiceWorker } from '../../shared/sw-client.js';
 import { sfx, unlockAudio, setSfx } from './sound.js';
+import { createMatch, MINI } from './match.js';
 
 const $ = (s) => document.querySelector(s);
 const topCv = $('#top'), gl = $('#gl'), sceneCv = $('#scene'), ov = $('#ov'), ui = $('#ui');
@@ -20,7 +21,8 @@ tctx.imageSmoothingEnabled = false; sctx.imageSmoothingEnabled = false;
 ov.width = FRAME.W * 2; ov.height = FRAME.BOT * 2;
 
 let save = null, rev = null, blocked = false;
-let mode = 'boot'; // boot | title | field
+let mode = 'boot'; // boot | title | field | match
+let match = null;   // 試合中の試合
 let busy = 0;
 let msg = null;      // 会話 { kind, who, text, face, shown, done, resolve }
 let caption = null;  // 暗転中の文字 { text, t, resolve }
@@ -111,6 +113,7 @@ async function exec(c) {
   if (c.wait) return sleep(c.wait);
   if (c.anim) return ANIMS[c.anim]?.();
   if (c.gather) return gather();
+  if (c.match) return playMatch(c);
   // 町の上の人の出入り
   if (c.actor) return field.addActor(c.actor);
   if (c.remove) return field.removeActor(c.remove);
@@ -168,6 +171,20 @@ async function useLink(l) {
   } finally {
     busy--;
     if (!busy) { await persist(); await checkEnter(); }
+  }
+}
+// 試合: 勝つまでくり返す（負けたら lose の台本を流して、説明なしでもう一度）
+const MATCHES = { mini: MINI };
+async function playMatch(c) {
+  const box = $('#match');
+  for (let first = true; ; first = false) {
+    const res = await new Promise((resolve) => {
+      box.hidden = false; mode = 'match';
+      match = createMatch(box, { ...MATCHES[c.match], tutorial: first, onEnd: resolve });
+    });
+    match.destroy(); match = null; box.hidden = true; mode = 'field';
+    if (res.win) return;
+    for (const x of norm(c.lose)) await exec(x);
   }
 }
 // 部員紹介のあと、みんながグラウンドのまん中に集まる
@@ -377,6 +394,7 @@ let last = performance.now(), ambT = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
+  if (mode === 'match') { match?.step(dt); if (document.visibilityState === 'visible' && save) save.playMs += Math.round(dt * 1000); }
   if (mode === 'field') {
     if (document.visibilityState === 'visible' && save) save.playMs += Math.round(dt * 1000);
     field.step(dt);
@@ -435,6 +453,7 @@ window.__ib = {
   get busy() { return busy > 0 || !!msg || !!caption; },
   get place() { return field.place; },
   get cell() { return field.cell(); },
+  get match() { return match ? { state: match.state, screenOf: match.screenOf } : null; },
   get actors() { return field.actors.map((a) => ({ who: a.who, x: a.x, y: a.y })); },
   screenOf: (x, y) => field.screenOf(x, y),
   path: (x, y) => { const [hx, hy] = field.cell(); return field.findPath(hx, hy, x, y); },
