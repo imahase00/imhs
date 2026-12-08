@@ -539,7 +539,7 @@ export const STEPS = {
       ],
     },
   },
-  // 4-1 試合当日の朝。校門の近くで待っている菊池に話しかけると、全能学園のバスが来る
+  // 4-1 試合当日の朝。校門の近くで待っている菊池に話しかけると、全能学園のバスが来る（校舎側から校門の外の道を見る一枚絵）
   d5_arrive: {
     day: '練習試合の日 朝', goal: '校門の近くでみんなと待つ', target: ['school', 13, 25], kit: ['school', 'clubroom'], tone: { school: 'day', clubroom: 'day', town: 'day' },
     actors: {
@@ -563,7 +563,7 @@ export const STEPS = {
         { say: 'kikuchi', t: 'おはよ、剛。全能学園、もうすぐ着くって' },
         { say: 'yoneno', t: 'おう。いよいよやな' },
         { sfx: 'bus' }, { think: 'yoneno', t: '……ん？ なんの音や' },
-        { bg: 'school', kit: true, actors: [{ who: 'dewa', x: 40, y: 342, dir: 'up' }, { who: 'kikuchi', x: 84, y: 350, dir: 'up' }, { who: 'yoneno', x: 128, y: 354, dir: 'up' }, { who: 'iwayama', x: 182, y: 346, dir: 'up' }] },
+        { bg: 'gate', kit: true, actors: [{ who: 'dewa', x: 38, y: 344, dir: 'up' }, { who: 'kikuchi', x: 80, y: 350, dir: 'up' }, { who: 'yoneno', x: 122, y: 354, dir: 'up' }, { who: 'iwayama', x: 180, y: 346, dir: 'up' }] },
         { anim: 'busArrive' },
         { say: 'dewa', t: 'な、なんかバス、ピカピカしとる……' },
         { say: 'iwayama', t: 'おいたちは、自転車で来たとに……' },
@@ -571,7 +571,7 @@ export const STEPS = {
         { say: 'tsuhaguro', t: '……' },
         { say: 'sho', t: 'いや、なんか言えよ！' },
         { say: 'nehan', t: '……よき風が吹いておりますね' },
-        { bgmove: 'nanzoin', to: [128, 314], speed: 40 },
+        { bgmove: 'nanzoin', to: [122, 308], speed: 40 },
         { say: 'nanzoin', t: '君が、米野 剛か' },
         { say: 'yoneno', t: 'お、おう！ 甘栗中キャプテン、米野 剛ばい！ 今日はよろしく頼む！', face: 'yoneno-shout' },
         { say: 'nanzoin', t: 'よろしく。……今日は、確かめに来ただけだ' },

@@ -41,5 +41,5 @@ await P.tapCell(13, 25); await P.until(() => window.__ib.msg?.who === 'dewa'); a
 await P.until(() => window.__ib.msg?.who === 'nanzoin'); await sleep(1200); await shot('nanzoin');
 await P.advance(); await sleep(500); console.log(await P.state()); await shot('d5-ready');
 await P.tapCell(17, 18); await P.until(() => window.__ib.asking); await sleep(300); await shot('ask');
-await page.$$eval('#ui button', (b) => b[0].click()); await P.advance(); console.log(await P.state(), await P.ib(() => window.__ib.busy));
+await page.$$eval('#ui button', (b) => b[1].click()); await P.advance(); console.log(await P.state());
 await browser.close(); await s.close(); process.exit(0);

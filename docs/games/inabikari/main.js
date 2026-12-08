@@ -13,6 +13,7 @@ import { getAudioSettings } from '../../shared/settings.js';
 import { initServiceWorker } from '../../shared/sw-client.js';
 import { sfx, unlockAudio, setSfx } from './sound.js';
 import { createMatch, MINI, ZENNO_PRACTICE } from './match.js';
+import { makeGate } from './bg-gate.js';
 
 const $ = (s) => document.querySelector(s);
 const topCv = $('#top'), gl = $('#gl'), sceneCv = $('#scene'), ov = $('#ov'), ui = $('#ui');
@@ -28,7 +29,7 @@ let msg = null;      // 会話 { kind, who, text, face, shown, done, resolve }
 let caption = null;  // 暗転中の文字 { text, t, resolve }
 let toast = null;    // 上の画面の一言 { text, t }
 let asking = null;   // はい・いいえを選んでいる問い
-const scene = { bg: null, actors: [], ball: null, bus: null, fade: 0, shake: 0 };
+const scene = { bg: null, fg: null, actors: [], ball: null, bus: null, fade: 0, shake: 0 };
 
 const IMG = {};
 function loadImg(name, src) {
@@ -111,6 +112,7 @@ async function exec(c) {
   if (c.fade) return tween(0.35, (k) => { scene.fade = c.fade === 'out' ? k : 1 - k; });
   if ('bg' in c) {
     scene.bg = c.bg ? IMG[`bg-${c.bg}`] ?? null : null;
+    scene.fg = c.bg ? IMG[`bg-${c.bg}-front`] ?? null : null; // 人より奥、バスより手前（塀など）
     scene.actors = (c.actors ?? []).map((a) => ({ ...a, L: lookOf(a.who, a.kit ?? !!c.kit), f: 0 }));
     scene.ball = null; scene.bus = null;
     return;
@@ -215,21 +217,21 @@ async function bgWalk(a, [x1, y1], speed = 50) {
   await tween(Math.max(0.2, Math.hypot(dx, dy) / speed), (k) => { a.x = x0 + dx * k; a.y = y0 + dy * k; a.f = k < 1 ? Math.floor(k * Math.hypot(dx, dy) / 6) % 4 + 1 : 0; });
 }
 const ANIMS = {
-  // 試合の日: 黒いバスが校門の前に止まり、全能学園の11人が一列に降りてくる
+  // 試合の日（校門の一枚絵）: 黒いバスが校門の外の道を走ってきて止まり、全能学園の11人が降りて校門をくぐってくる
   async busArrive() {
-    scene.bus = { x: -180, y: 168, door: 0 };
+    scene.bus = { x: -200, y: 160, door: 0 };
     sfx('bus');
-    await tween(2.4, (k) => { scene.bus.x = -180 + 220 * (1 - (1 - k) ** 3); });
+    await tween(2.6, (k) => { scene.bus.x = -200 + 177 * (1 - (1 - k) ** 3); });
     sfx('brake');
     await sleep(0.6);
     sfx('door'); scene.bus.door = 1;
     await sleep(0.4);
-    const slots = [[128, 268], [80, 262], [176, 262], [128, 236], [28, 290], [64, 294], [100, 296], [156, 296], [192, 294], [226, 290], [212, 262]];
+    const slots = [[120, 258], [80, 254], [160, 254], [200, 252], [40, 252], [28, 282], [64, 284], [100, 286], [140, 286], [176, 284], [212, 282]];
     const walks = ZENNO.map((who, i) => (async () => {
-      await sleep(i * 0.32);
-      const a = { who, x: scene.bus.x + 140, y: 230, dir: 'down', L: lookOf(who, true), f: 0 };
+      await sleep(i * 0.36);
+      const a = { who, x: scene.bus.x + 143, y: 214, dir: 'down', L: lookOf(who, true), f: 0 };
       scene.actors.push(a);
-      await bgWalk(a, [a.x, 244], 50);
+      await bgWalk(a, [a.x, 246], 45);
       await bgWalk(a, slots[i], 60);
       a.dir = 'down';
     })());
@@ -314,6 +316,7 @@ function drawScene(dt) {
     scene.shake = Math.max(0, scene.shake - dt);
     sctx.drawImage(scene.bg, sh, 0);
     if (scene.bus) drawBus(sctx, Math.round(scene.bus.x) + sh, scene.bus.y, scene.bus.door);
+    if (scene.fg) sctx.drawImage(scene.fg, sh, 0);
     for (const a of [...scene.actors].sort((p, q) => p.y - q.y)) {
       if (a.hidden || !a.L) continue;
       const cv = sprite(a.L, a.dir ?? 'down', a.f ? 'walk' : 'stand', a.f ?? 0);
@@ -482,6 +485,8 @@ async function boot() {
     ...['riverbank', 'park', 'school', 'opening', 'final'].map((n) => loadImg(`bg-${n}`, `img/bg-${n}.png`)),
     document.fonts?.load('16px DotGothic16').catch(() => {}),
   ]);
+  const gate = makeGate(); // 校門の一枚絵（文字を使うので、文字の形がそろってから描く）
+  IMG['bg-gate'] = gate.back; IMG['bg-gate-front'] = gate.front;
   requestAnimationFrame(frame); // 文字の形がそろってから描き始める
   if (!(await holdGameLock(GAME_ID))) {
     fatal('別の画面で遊んでいます', 'イナビカリは別のタブ（またはホーム画面版）で開かれています。そちらを閉じてから再読み込みしてください。');

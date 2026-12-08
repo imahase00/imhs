@@ -18,7 +18,7 @@ function* commands() {
 }
 
 test('台本に出てくる人・場面・場所・一枚絵はすべて定義されている', () => {
-  const BG = ['riverbank', 'park', 'school', 'opening', 'final'];
+  const BG = ['riverbank', 'park', 'school', 'opening', 'final', 'gate'];
   for (const [id, c] of commands()) {
     for (const k of ['say', 'think']) if (c[k]) assert.ok(c[k] in CAST, `${id}: ${c[k]}`);
     if (c.step) assert.ok(c.step in STEPS, `${id}: ${c.step}`);

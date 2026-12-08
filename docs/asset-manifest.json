@@ -1,6 +1,6 @@
 {
  "app": "imhs",
- "version": "4a9adb1a5066",
+ "version": "fb7640e4f3ac",
  "files": [
   "games.json",
   "games/drift-1/audio.js",
@@ -196,6 +196,7 @@
   "games/hidamari-garden/main.js",
   "games/hidamari-garden/rules.js",
   "games/hidamari-garden/save-schema.js",
+  "games/inabikari/bg-gate.js",
   "games/inabikari/field.js",
   "games/inabikari/font/OFL.txt",
   "games/inabikari/font/ib.woff",
