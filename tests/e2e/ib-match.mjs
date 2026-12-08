@@ -1,7 +1,7 @@
 // イナビカリ: 試合を画面のタップだけで遊ぶ道具（e2e と開発用で共用）
 import { sleep } from './helpers.mjs';
 
-/** 試合を1回遊ぶ。説明は押して進め、コマンドは左を選び、持ったらゴールへ引っぱってシュート。終わったら結果を返す */
+/** 試合を1回遊ぶ。説明・会話は押して進め、コマンドは左を選び、持ったらゴールへ引っぱってシュート。終わったら結果を返す */
 export async function playMatch(page, { maxSec = 240, onShot } = {}) {
   const t0 = Date.now();
   const box = async () => page.$eval('#match .m-ov', (c) => { const r = c.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
@@ -9,7 +9,7 @@ export async function playMatch(page, { maxSec = 240, onShot } = {}) {
     const m = window.__ib.match;
     if (!m) return null;
     const G = m.state, h = G.ball.holder;
-    return { phase: G.phase, note: !!G.note, score: G.score, holder: h ? { side: h.side, x: h.x, z: h.z, pos: h.pos, path: h.path.length } : null, cmd: !document.querySelector('#match .m-cmd').hidden };
+    return { phase: G.phase, note: !!G.note || !!G.talk, score: G.score, holder: h ? { side: h.side, x: h.x, z: h.z, pos: h.pos, path: h.path.length } : null, cmd: !document.querySelector('#match .m-cmd').hidden };
   });
   const shots = new Set();
   while (Date.now() - t0 < maxSec * 1000) {

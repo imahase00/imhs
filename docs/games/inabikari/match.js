@@ -113,6 +113,12 @@ export const MINI = {
   field: 'school', home: MINI_2NEN, away: MINI_1NEN, names: ['2年生', '1年生'], short: ['2年', '1年'], homeTeam: ['amaguri', 'amaguriGK'], awayTeam: ['bib', 'bib'],
   halfSec: 0, goalsToWin: 1, techs: false, aiPower: 1,
 };
+// 第一章の練習試合: 甘栗中（若杉はまだいない）対 全能学園。学校のグラウンドで、台本どおりに進む負けイベント
+const PRACTICE_HOME = HOME.map((p) => (p.id === 'wakasugi' ? { id: 'wanaka', pos: 'FW', no: 12, st: ST_(46, 46, 48, 36, 60) } : p));
+export const ZENNO_PRACTICE = {
+  field: 'school', home: PRACTICE_HOME, away: AWAY, names: ['甘栗中', '全能学園'], short: ['甘栗中', '全能'], homeTeam: ['amaguri', 'amaguriGK'], awayTeam: ['zenno', 'zennoGK'],
+  halfSec: 0, techs: ['nehan', 'nanzoin', 'tsuhaguro', 'sho'], aiPower: 1.3, scenario: 'zenno',
+};
 // 操作の説明（出来事が起きたときに一度だけ）
 const TUTOR = {
   start: ['1年生と2年生のミニゲーム。先に1点取ったチームの勝ち！', 'ボールを持った選手から、指で引っぱってみよう。引いた道のとおりに走るよ。'],
@@ -159,15 +165,16 @@ export function createMatch(root, cfgIn = {}) {
       look.team = p.pos === 'GK' ? kit[1] : kit[0];
       // 相手の能力は cfg.aiPower 倍（ミニゲームを勝ちやすく）
       const st = side === 'away' && cfg.aiPower ? Object.fromEntries(Object.entries(p.st).map(([k2, v]) => [k2, k2 === 'tp' ? v : Math.round(v * cfg.aiPower)])) : p.st;
-      return { ...p, st, tech: cfg.techs ? p.tech : undefined, name: NAMES_M[p.id] ?? NAMES_X[p.id] ?? p.name, side, base, x: base[0], z: base[1], tp: p.st.tp, L: look, dir: side === 'home' ? 'up' : 'down', f: 0, t: 0, stun: 0, path: [], moving: false };
+      return { ...p, st, tech: (Array.isArray(cfg.techs) ? cfg.techs.includes(p.id) : cfg.techs) ? p.tech : undefined, name: NAMES_M[p.id] ?? NAMES_X[p.id] ?? p.name, side, base, x: base[0], z: base[1], tp: p.st.tp, L: look, dir: side === 'home' ? 'up' : 'down', f: 0, t: 0, stun: 0, path: [], moving: false };
     });
   }
   function newGame() {
     G = { home: makeTeam(cfg.home, 'home'), away: makeTeam(cfg.away, 'away'), score: [0, 0], time: 0, half: 1, phase: 'kickoff', msg: null, msgT: 0,
       ball: { x: PITCH.cx, z: PITCH.cz, y: 0, vx: 0, vz: 0, vy: 0, holder: null, lastSide: null, kickT: 0, spin: 0 }, cool: 0, battle: null, fx: null, flight: null, ctrl: null, kickSide: 'home',
-      note: null, seen: new Set(), playT: 0 };
+      note: null, seen: new Set(), playT: 0, talk: null, dir: false, rig: null, clock: null, cut: null };
     kickoff('home');
     tutor('start');
+    if (cfg.scenario === 'zenno') zennoScenario();
   }
   const all = () => [...G.home, ...G.away];
   const team = (side) => (side === 'home' ? G.home : G.away);
@@ -248,15 +255,16 @@ export function createMatch(root, cfgIn = {}) {
     }
     return best;
   }
-  const canTouch = () => G && (G.phase === 'play' || (G.phase === 'kickoff' && G.kickSide === 'home'));
+  const canTouch = () => G && !G.dir && !G.talk && (G.phase === 'play' || (G.phase === 'kickoff' && G.kickSide === 'home'));
   ov.addEventListener('pointerdown', (e) => {
+    if (G?.talk) { nextTalk(); return; }
     if (G?.note) { nextNote(); return; }
     if (!canTouch()) return;
     const [x, y] = toLocal(e);
     touch = { id: e.pointerId, x, y, t: performance.now(), moved: 0, pts: [], who: homeAt(x, y) };
     ov.setPointerCapture?.(e.pointerId);
   }, on);
-  topCv.addEventListener('pointerdown', () => { if (G?.note) nextNote(); }, on);
+  topCv.addEventListener('pointerdown', () => { if (G?.talk) nextTalk(); else if (G?.note) nextNote(); }, on);
   ov.addEventListener('pointermove', (e) => {
     if (!touch || e.pointerId !== touch.id) return;
     const [x, y] = toLocal(e);
@@ -350,6 +358,8 @@ export function createMatch(root, cfgIn = {}) {
       if (t && t.kind.startsWith(kind)) B.tech = { k: 'tech', tech: me.tech, label: t.name, cost: TECH_POW[me.tech][1], ok: me.tp >= TECH_POW[me.tech][1] };
     }
     cmd.hidden = true;
+    // 練習試合の終わり: 剛は相手のシュートを『大地の手』で全部止める（選ばなくても）
+    if (G.rig?.autoKeep && role === 'keep') { choose({ k: 'tech', tech: 'daichi', cost: 0 }); return; }
     tutor(role, renderCmd);
   }
   function renderCmd() {
@@ -406,7 +416,9 @@ export function createMatch(root, cfgIn = {}) {
     const B = G.battle;
     cmd.hidden = true;
     const aiRole = { atk: 'def', def: 'atk', shot: 'keep', keep: 'shot' }[B.role];
-    const theirs = aiChoice(B[B.user === 'atk' ? 'def' : 'atk'], aiRole);
+    const foe = B[B.user === 'atk' ? 'def' : 'atk'];
+    // 練習試合: 涅槃は甘栗中のシュートを、必ず『神の足裏』で止める
+    const theirs = G.rig && aiRole === 'keep' && foe.tech ? { k: 'tech', tech: foe.tech, cost: 0 } : aiChoice(foe, aiRole);
     const atkC = B.user === 'atk' ? c : theirs, defC = B.user === 'atk' ? theirs : c;
     if (atkC.k === 'tech') B.atk.tp -= atkC.cost;
     if (defC.k === 'tech') B.def.tp -= defC.cost;
@@ -414,6 +426,14 @@ export function createMatch(root, cfgIn = {}) {
     // 読み合い: 読み勝った側が1.3倍（必殺技どうし・片方だけ必殺技のときは読み合いなし）
     if (atkC.k !== 'tech' && defC.k !== 'tech') { if (BEATS[atkC.k] === defC.k) a *= 1.3; else d *= 1.3; }
     if (B.kind === 'shot') a *= clampN(1.25 - Math.abs(B.atk.z - attackZ(B.atk.side)) / 34, 0.55, 1.15);
+    // 練習試合: 結果は台本どおり（甘栗中はほとんど勝てない。最後は剛が必ず止める）
+    if (G.rig) {
+      const homeAtk = B.atk.side === 'home';
+      const homeWins = B.kind === 'shot' ? !homeAtk : rnd() < G.rig.duel;
+      const atkWins = homeAtk === homeWins;
+      if ((a >= d) !== atkWins) [a, d] = [d, a];
+      if (a === d) atkWins ? a++ : d++;
+    }
     B.pow = [Math.round(a), Math.round(d)];
     B.result = { win: a >= d ? 'atk' : 'def', punch: defC.k === 'punch' };
     // 演出: 負けた側の必殺技はカットインだけ、勝った側の必殺技は最後まで
@@ -431,7 +451,14 @@ export function createMatch(root, cfgIn = {}) {
     const s = B.seq.shift();
     if (!s) { G.fx = null; fxCv.hidden = true; settle(); return; }
     const t = techById(s.tech);
-    G.fx = { player: playTech(t, fxCv), t: 0, end: s.full ? (t.big ? 5.3 : 4.3) : 2.0 };
+    // 物語の試合では、上の画面の点数・時間、土のグラウンド、技を使う人・シュートを打つ人を合わせる
+    let opts = {};
+    if (G.clock != null) {
+      const user = B.atk.tech === s.tech ? B.atk : B.def;
+      const keeperTech = t.kind === 'キーパー';
+      opts = { dirt: cfg.field === 'school', score: scoreText(), clock: `前半${String(Math.floor(G.clock)).padStart(2, '0')}分`, user: LOOKS[user.id] ? user.id : undefined, shooter: keeperTech && LOOKS[B.atk.id] ? B.atk.id : undefined };
+    }
+    G.fx = { player: playTech(t, fxCv, opts), t: 0, end: s.full ? (t.big ? 5.3 : 4.3) : 2.0 };
     fxCv.hidden = false;
     G.phase = 'fx';
   }
@@ -500,6 +527,14 @@ export function createMatch(root, cfgIn = {}) {
   function step(dt) {
     if (!G) return;
     G.msgT = Math.max(0, G.msgT - dt);
+    for (const w of waiters.splice(0)) { if (w.fn()) w.res(); else waiters.push(w); }
+    if (G.talk) { G.talk.shown += dt * 40; return; }
+    if (G.phase === 'cut') {
+      G.cut.t += dt; G.cut.player.step(dt);
+      if (G.cut.t >= G.cut.end) { fxCv.hidden = true; G.phase = 'cine'; const r = G.cut.res; G.cut = null; r(); }
+      return;
+    }
+    if (G.phase === 'cine') { stepCine(dt); return; }
     if (G.phase === 'fx') {
       G.fx.t += dt; G.fx.player.step(dt);
       if (G.fx.t >= G.fx.end) nextFx();
@@ -514,7 +549,7 @@ export function createMatch(root, cfgIn = {}) {
       else { for (const p of G.home) if (p.path.length) { const q = p.path[0]; if (moveTo(p, q.x, q.z, dt)) p.path.shift(); } stepBall(dt); animate(dt); }
       return;
     }
-    if (G.phase === 'goal') { if (G.msgT <= 0) kickoff(G.kickSide); return; }
+    if (G.phase === 'goal') { if (G.msgT <= 0 && !G.dir) kickoff(G.kickSide); return; }
     if (G.phase === 'half') { if (G.msgT <= 0) { G.half = 2; kickoff('away'); } return; }
     if (G.phase === 'end') {
       if (G.endT != null) { G.endT -= dt; if (G.endT <= 0 && !G.ended) { G.ended = true; cfg.onEnd?.({ win: G.score[0] > G.score[1], score: [...G.score] }); } }
@@ -524,6 +559,7 @@ export function createMatch(root, cfgIn = {}) {
     if (G.note) return; // 説明が出ているあいだは止まる
     G.time += dt;
     G.playT += dt;
+    if (G.clock != null) G.clock = Math.min(29, G.clock + dt / 6);
     if (HALF_SEC && G.time >= HALF_SEC * G.half) {
       if (G.half === 1) { G.phase = 'half'; show('前半終了', 2); return; }
       G.phase = 'end'; show(`試合終了  ${G.score[0]} - ${G.score[1]}`, 99);
@@ -595,7 +631,10 @@ export function createMatch(root, cfgIn = {}) {
   function aiHolder(p, dt) {
     const goalZ = attackZ(p.side);
     // シュートが届く所まで来たら打つ
-    if (Math.abs(p.z - goalZ) < 12 && Math.abs(p.x - PITCH.cx) < 9 && G.cool <= 0) { requestShot(p, PITCH.cx + (rnd() - 0.5) * 4); return; }
+    if (G.rig?.noShoot) {
+      // 練習試合のまん中: 全能学園はシュートを打たず、パスで回し続ける
+      if (Math.abs(p.z - goalZ) < 13 && rnd() < dt * 2) { const back = team(p.side).filter((q) => q !== p && q.pos !== 'GK' && Math.abs(q.z - goalZ) > 12); const m = back[Math.floor(rnd() * back.length)]; if (m) { pass(p, m); return; } }
+    } else if (Math.abs(p.z - goalZ) < 12 && Math.abs(p.x - PITCH.cx) < 9 && G.cool <= 0) { requestShot(p, PITCH.cx + (rnd() - 0.5) * 4); return; }
     // 近くに相手がいたら、ときどきパス
     const near = Math.min(...G.home.map((o) => mdist(o, p)));
     if (near < 2.2 && rnd() < dt * 0.9) { const m = bestMate(p); if (m) { pass(p, m); return; } }
@@ -638,6 +677,14 @@ export function createMatch(root, cfgIn = {}) {
     b.x = F.from[0] + (F.to[0] - F.from[0]) * k; b.z = F.from[1] + (F.to[1] - F.from[1]) * k; b.y = Math.sin(k * Math.PI) * 0.9; b.spin += dt * 30;
     if (k < 1) return;
     G.flight = null;
+    if (F.knock) {
+      // 体で止めて倒れる: キーパーは点滅し、ボールは横へこぼれる
+      F.keeper.stun = 1.6;
+      b.holder = null; b.x = F.keeper.x; b.z = F.keeper.z - 0.6; b.vx = (rnd() < 0.5 ? -1 : 1) * 7; b.vz = -3; b.vy = 3; b.lastSide = F.keeper.side; b.kickT = 0.3;
+      G.phase = 'cine';
+      show('ぐっ……！', 1, false);
+      return;
+    }
     if (F.goal) {
       const side = F.shooter.side;
       G.score[side === 'home' ? 0 : 1]++;
@@ -653,10 +700,10 @@ export function createMatch(root, cfgIn = {}) {
       show('はじいた！', 0.9, false);
     } else {
       give(F.keeper);
-      G.phase = 'play';
+      G.phase = G.dir ? 'cine' : 'play';
       show(F.keeper.side === 'home' ? '止めた！' : '止められた！', 1, false);
       // キーパーはすぐ味方へ出す
-      setTimeout(() => { if (G?.ball.holder === F.keeper && G.phase === 'play') { const m = bestMate(F.keeper); if (m) pass(F.keeper, m); } }, F.keeper.side === 'home' ? 900 : 700);
+      setTimeout(() => { if (G?.ball.holder === F.keeper && G.phase === 'play' && !G.dir) { const m = bestMate(F.keeper); if (m) pass(F.keeper, m); } }, F.keeper.side === 'home' ? 900 : 700);
     }
   }
   function animate(dt) {
@@ -668,6 +715,151 @@ export function createMatch(root, cfgIn = {}) {
     b.textContent = 'もう一度';
     b.onclick = () => { cmd.hidden = true; newGame(); };
     cmd.append(b); cmd.hidden = false;
+  }
+
+  // --- 台本で進む試合（練習試合） ---
+  // G.dir のあいだは自分では操作できず、台本が選手とボールを動かす。G.talk は上の画面の会話（押すと次へ）
+  const waiters = [];
+  const until = (fn) => new Promise((res) => waiters.push({ fn, res }));
+  const wait = (sec) => { const t0 = performance.now(); return until(() => performance.now() - t0 >= sec * 1000); };
+  const charsOf = (l) => [...l.t].length + (l.think ? 2 : 0);
+  const talkDone = () => G.talk && G.talk.shown >= charsOf(G.talk.lines[G.talk.i]);
+  function nextTalk() {
+    const T2 = G.talk;
+    if (!talkDone()) { T2.shown = 999; return; }
+    T2.shown = 0;
+    if (++T2.i < T2.lines.length) return;
+    G.talk = null; T2.res();
+  }
+  const talk = (lines) => new Promise((res) => { G.talk = { lines, i: 0, shown: 0, res }; });
+  const sideOf = (id) => all().find((p) => p.id === id);
+  const keeperOf = (side) => team(side).find((p) => p.pos === 'GK');
+  const scoreText = () => `${G.score[0]}-${G.score[1]}`;
+  // 必殺技の演出を最後まで見せる（opts は fx.js の playTech と同じ）
+  function cut(id, opts = {}) {
+    const t = techById(id);
+    return new Promise((res) => {
+      G.cut = { player: playTech(t, fxCv, { dirt: cfg.field === 'school', score: scoreText(), clock: `前半${String(Math.floor(G.clock ?? 0)).padStart(2, '0')}分`, ...opts }), t: 0, end: t.big ? 5.3 : 4.3, res };
+      fxCv.hidden = false; G.phase = 'cut';
+    });
+  }
+  // 台本の場面: 選手は持ち場へ走り、ボールを持った選手はゴールへ向かう
+  function stepCine(dt) {
+    const b = G.ball;
+    for (const p of all()) {
+      p.stun = Math.max(0, p.stun - dt);
+      if (p.stun > 0) { p.moving = false; continue; }
+      if (p === b.holder) { if (p.cineTo) moveTo(p, p.cineTo[0], p.cineTo[1], dt, 0.9); else p.moving = false; continue; }
+      const [fx, fz] = formationSpot(p);
+      moveTo(p, fx, fz, dt, 0.7);
+    }
+    stepBallCine(dt);
+    animate(dt);
+  }
+  function stepBallCine(dt) {
+    const b = G.ball;
+    if (b.holder) { stepBall(dt); return; }
+    b.x += b.vx * dt; b.z += b.vz * dt;
+    b.vy -= 18 * dt; b.y = Math.max(0, b.y + b.vy * dt);
+    if (b.y === 0) b.vy = Math.abs(b.vy) > 2 ? -b.vy * 0.35 : 0;
+    const v0 = Math.hypot(b.vx, b.vz), fr = v0 > 0 ? Math.max(0, v0 - BALL_DECEL * 1.5 * dt) / v0 : 0;
+    b.vx *= fr; b.vz *= fr;
+    b.x = clampN(b.x, PITCH.x0 + 0.3, PITCH.x1 - 0.3); b.z = clampN(b.z, PITCH.z0 + 0.3, PITCH.z1 - 0.3);
+  }
+  // 相手の選手 p がボールを持って甘栗中のゴール前へ
+  function setAttack(p, x, z) {
+    for (const q of all()) { q.path = []; q.stun = 0; q.cineTo = null; }
+    G.flight = null;
+    p.x = x; p.z = z; give(p);
+    for (const q of all()) if (q !== p) { const [fx, fz] = formationSpot(q); q.x = fx; q.z = fz; }
+    G.ctrl = null; G.phase = 'cine'; G.msgT = 0;
+  }
+  // シュート: goal（決まる）/ knock（剛が体で止めて倒れる）/ stop（止める）
+  async function shotAt(p, how, dur = 0.55) {
+    const k = keeperOf(other(p.side));
+    p.cineTo = null;
+    G.flight = { from: [p.x, p.z], to: [how === 'goal' ? clampN(k.x + (rnd() < 0.5 ? -2 : 2), PITCH.goalX0 + 0.8, PITCH.goalX1 - 0.8) : k.x, attackZ(p.side) + (how === 'goal' ? 0.4 : -1)], t: 0, dur, goal: how === 'goal', knock: how === 'knock', shooter: p, keeper: k };
+    G.ball.holder = null; G.phase = 'flight';
+    await until(() => G.phase !== 'flight');
+  }
+  // 全能学園のゴール（tech があれば必殺技の演出から）
+  async function zennoGoal(id, { tech, clock, run = 1.0 } = {}) {
+    const p = sideOf(id);
+    G.clock = clock;
+    setAttack(p, clampN(PITCH.cx + (rnd() - 0.5) * 8, PITCH.x0 + 3, PITCH.x1 - 3), PITCH.z1 - 13);
+    p.cineTo = [clampN(p.x + (PITCH.cx - p.x) * 0.5, PITCH.x0 + 2, PITCH.x1 - 2), PITCH.z1 - 8];
+    await wait(run);
+    if (tech) await cut(tech, { user: id });
+    await shotAt(p, 'goal', tech ? 0.3 : 0.5);
+    G.msgT = 1.1;
+    await wait(1.2);
+  }
+  async function zennoScenario() {
+    G.dir = true; G.clock = 0;
+    await until(() => G.phase === 'kickoff');
+    await talk([{ who: 'yoneno', t: 'よーし、いくぞ！ 甘栗中、ファイトー！', face: 'yoneno-shout' }, { who: 'nanzoin', t: '……始めよう' }]);
+    // 1. 開始10分は台本で: 一度もボールを奪えないまま、0−10
+    await zennoGoal('nanzoin', { tech: 'hachiju', clock: 1, run: 1.4 });
+    await talk([{ who: 'dewa', t: 'な、なんや今の……ボールが、光っとった……' }, { who: 'noda', t: 'あれが『八十八ヶ砲』……！' }]);
+    await zennoGoal('tsuhaguro', { tech: 'hachiju', clock: 2, run: 1.2 });
+    await talk([{ who: 'iwayama', t: 'ふ、ふたりとも同じシュートば打てるとや……！？' }, { who: 'yoneno', t: 'くっ……まだまだ！ 次は止める！', face: 'yoneno-shout' }]);
+    const order = ['sho', 'nanzoin', 'z7', 'tsuhaguro', 'sho', 'z8', 'nanzoin', 'tsuhaguro'];
+    for (const [i, id] of order.entries()) await zennoGoal(id, { clock: 3 + i, run: 0.7 });
+    await talk([{ who: 'sho', t: 'おいおい、もう二桁だぞ' }, { who: 'nanzoin', t: '……まだだ' }]);
+    // 2. 自分で操作できる試合（1分ほど）。全能学園はパスで回し続け、コマンドバトルはほとんど勝てない
+    G.dir = false; G.rig = { duel: 0.12, noShoot: true };
+    kickoff('home');
+    const t0 = G.playT;
+    await until(() => G.playT - t0 > 25 && G.phase === 'play' && !G.battle);
+    await talk([{ who: 'kurusu', t: 'なんやこれ……ボールに触ることもできん……' }, { who: 'kobayashi', t: 'なんか、ずっと夢見とるみたいやね〜' }, { who: 'dewa', t: 'もうやめようや……' }]);
+    await until(() => G.playT - t0 > 60 && G.phase === 'play' && !G.battle);
+    // 3. 前半の終わり: 剛が何度倒れても立ち上がり、『大地の手』に目覚める
+    G.dir = true; G.rig = null; G.clock = 25;
+    cmd.hidden = true;
+    const yoneno = keeperOf('home');
+    for (const id of ['sho', 'nanzoin']) {
+      const p = sideOf(id);
+      setAttack(p, PITCH.cx + (id === 'sho' ? -3 : 3), PITCH.z1 - 10);
+      await wait(0.8);
+      await shotAt(p, 'knock', 0.4);
+      await wait(1.6);
+      if (id === 'sho') await talk([{ who: 'kikuchi', t: '剛！' }, { who: 'yoneno', t: '……っ、まだまだ……！' }]);
+    }
+    await talk([
+      { who: 'nanzoin', t: 'なぜ立つ。もう結果は見えているだろう' },
+      { who: 'yoneno', t: 'まだ……試合は、終わっとらん……！' },
+      { who: 'yoneno', t: '俺がゴールを守っとる限り、甘栗中は負けとらんったい！', face: 'yoneno-shout' },
+      { who: 'nanzoin', t: '……津波黒' },
+      { who: 'tsuhaguro', t: '……' },
+    ]);
+    const ts = sideOf('tsuhaguro');
+    setAttack(ts, PITCH.cx, PITCH.z1 - 12);
+    ts.cineTo = [PITCH.cx, PITCH.z1 - 8];
+    await wait(1.2);
+    yoneno.tech = 'daichi';
+    await cut('daichi', { shooter: 'tsuhaguro' });
+    await shotAt(ts, 'stop', 0.3);
+    show('止めた！！', 1.5);
+    await wait(1.2);
+    await talk([{ who: 'sho', t: 'と、止めた……！？ 津波黒のシュートを！？' }, { who: 'tsuhaguro', t: '……' }, { who: 'kikuchi', t: '剛……！' }, { who: 'yoneno', t: '止めた……。これが、俺の……！', face: 'yoneno-shout' }]);
+    // 4. 少しだけ試合（30秒ほど）。相手のシュートは、剛が全部止める
+    G.dir = false; G.rig = { duel: 0.12, autoKeep: true };
+    G.phase = 'play';
+    setTimeout(() => { if (G?.ball.holder === yoneno && G.phase === 'play') { const m = bestMate(yoneno); if (m) pass(yoneno, m); } }, 600);
+    const t1 = G.playT;
+    await until(() => G.playT - t1 > 30 && G.phase === 'play' && !G.battle);
+    // 5. 南蔵院が切り上げる
+    G.dir = true; G.rig = null; G.phase = 'cine'; cmd.hidden = true;
+    show('試合終了', 1.6);
+    await wait(1.4);
+    await talk([
+      { who: 'nanzoin', t: '……十分だ。引き上げるぞ' },
+      { who: 'sho', t: 'え、まだ前半だぞ？' },
+      { who: 'nanzoin', t: '確かめたいことは、確かめた' },
+      { who: 'nanzoin', t: '米野 剛……全国で待っている', face: 'nanzoin-grin' },
+    ]);
+    G.phase = 'end'; G.ended = true;
+    cfg.onEnd?.({ win: false, done: true, score: [...G.score] });
   }
 
   // --- 描く ---
@@ -705,7 +897,7 @@ export function createMatch(root, cfgIn = {}) {
       P.poly(tri(8), '#1c3a1c'); P.poly(tri(6), col);
     }
     // 操作する選手の印（頭の上の▼）
-    if (c && G.phase !== 'fx') {
+    if (c && G.phase !== 'fx' && !G.dir) {
       const s = proj(c.x, 2.15, c.z);
       if (s) { const bob = Math.round(Math.sin(performance.now() / 150)); P.poly([[s[0] - 4, s[1] - 6 + bob], [s[0] + 4, s[1] - 6 + bob], [s[0], s[1] + bob]], '#ffe14a'); }
     }
@@ -715,12 +907,12 @@ export function createMatch(root, cfgIn = {}) {
       if (a && z) P.alpha(0.5 + 0.3 * Math.sin(performance.now() / 200), () => P.rect(a[0], a[1] - 2, z[0] - a[0], 3, '#ff7a4a'));
     }
     // 文字
-    if (G.msg && G.msgT > 0 && !G.note) {
+    if (G.msg && G.msgT > 0 && !G.note && !G.talk) {
       const t = textSprite(G.msg.text, 16, '#ffffff', '#1c1822');
       const sc = G.msg.big ? 2 : 1;
       octx.drawImage(t, Math.round(W / 2 - (t.width * sc) / 2), Math.round(H * 0.16 - (t.height * sc) / 2), t.width * sc, t.height * sc);
     }
-    if (G.phase === 'kickoff' && G.kickSide === 'home' && !G.note) {
+    if (G.phase === 'kickoff' && G.kickSide === 'home' && !G.note && !G.talk && !G.dir) {
       for (const [i, line] of (G.restart === 'kickoff' ? ['タップでパス', '選手から引っぱって走らせる'] : ['タップでパスして再開']).entries()) {
         const t = textSprite(line, 16, '#ffe14a', '#1c1822');
         octx.drawImage(t, Math.round(W / 2 - t.width / 2), Math.round(H * 0.16 + 24 + i * 18));
@@ -738,6 +930,7 @@ export function createMatch(root, cfgIn = {}) {
   }
   function drawTop() {
     const P = TP;
+    if (G.talk) { const l = G.talk.lines[G.talk.i]; drawTalkTop(tctx, { kind: l.think ? 'think' : 'say', who: l.who, text: l.t, face: l.face, shown: G.talk.shown, done: talkDone() }); return; }
     if (G.note) { drawTalkTop(tctx, { kind: 'sys', text: G.note.lines[G.note.i], shown: 999, done: true }); return; }
     P.rect(0, 0, W, FRAME.TOP, '#10141e');
     for (let y = 0; y < FRAME.TOP; y += 2) P.rect(0, y, W, 1, '#121826');
@@ -746,7 +939,7 @@ export function createMatch(root, cfgIn = {}) {
     const a = textSprite(cfg.short[0], 16, '#ffffff'), sc = textSprite(`${G.score[0]}-${G.score[1]}`, 16, '#ffd23f'), z = textSprite(cfg.short[1], 16, '#ffffff');
     tctx.drawImage(a, 6, 5); tctx.drawImage(sc, 8 + a.width, 5); tctx.drawImage(z, 10 + a.width + sc.width, 5);
     const min = HALF_SEC ? Math.min(MATCH_MIN * G.half, Math.floor((G.time / HALF_SEC) * MATCH_MIN)) : 0;
-    const tm = textSprite(HALF_SEC ? `${G.half === 1 ? '前半' : '後半'}${String(min).padStart(2, '0')}分` : `先に${cfg.goalsToWin}点`, 16, '#c8d0e0');
+    const tm = textSprite(G.clock != null ? `前半${String(Math.floor(G.clock)).padStart(2, '0')}分` : HALF_SEC ? `${G.half === 1 ? '前半' : '後半'}${String(min).padStart(2, '0')}分` : `先に${cfg.goalsToWin}点`, 16, '#c8d0e0');
     tctx.drawImage(tm, 236 - tm.width, 5);
     const B = G.battle;
     if (B && (G.phase === 'battle' || G.phase === 'fx')) {
@@ -794,7 +987,7 @@ export function createMatch(root, cfgIn = {}) {
     }
     // 操作の案内
     const hint = G.ball.holder?.side === 'home' ? ['なぞる→ドリブル', '味方タップ→パス', 'ゴール→シュート'] : ['なぞる→走る', 'ぶつかる→奪う'];
-    hint.forEach((h, i) => { const t = textSprite(h, 16, '#9aa2b4'); tctx.drawImage(t, 76, 104 + i * 15); });
+    if (!G.dir) hint.forEach((h, i) => { const t = textSprite(h, 16, '#9aa2b4'); tctx.drawImage(t, 76, 104 + i * 15); });
   }
   function tpBar(p, x, y, w) {
     TP.rect(x, y, w, 7, '#0a0c12'); TP.rect(x + 1, y + 1, (w - 2) * (p.tp / p.st.tp), 5, '#3ab0e8');

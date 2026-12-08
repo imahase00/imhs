@@ -35,6 +35,7 @@ export const CAST = {
   student1: { name: 'クラスメイト', face: null },
   student2: { name: 'クラスメイト', face: null },
   student3: { name: 'クラスメイト', face: null },
+  all: { name: '全員', face: null },
 };
 // 2年生と1年生（部員）
 export const MEMBERS = ['kikuchi', 'iwayama', 'dewa', 'kagemura', 'kotouge', 'kobayashi', 'kurusu', 'noda', 'kudo', 'wanaka'];
@@ -583,7 +584,7 @@ export const STEPS = {
     },
     lock: { '通学路へ': '試合はもうすぐたい！', '教室': '今日は試合の日たい', '部室': '準備はもうできとる' },
   },
-  // 試合の前のグラウンド。全能学園のキャプテン（南蔵院）に話しかけると試合を始められる
+  // 試合の前のグラウンド。全能学園のキャプテン（南蔵院）に話しかけると試合を始められる（練習試合は負けても先へ進む）
   d5_ready: {
     day: '練習試合の日 朝', goal: '全能学園のキャプテンに話しかける', target: ['school', 17, 18], kit: ['school', 'clubroom'], tone: { school: 'day', clubroom: 'day', town: 'day' },
     actors: {
@@ -623,8 +624,17 @@ export const STEPS = {
           ask: '練習試合を始めますか？',
           yes: [
             { say: 'yoneno', t: 'おう！ いつでも来い！', face: 'yoneno-shout' },
-            { say: 'nanzoin', t: '……始めよう' },
-            { sys: 'ここから先（全能学園との練習試合）は、いま作っています。次の更新をお待ちください。' },
+            { fade: 'out' },
+            { match: 'zenno' },
+            // 4-3 河川敷の土手: 試合をこっそり見ていた若杉
+            { bg: 'riverbank', actors: [{ who: 'wakasugi', x: 150, y: 176, dir: 'down' }] },
+            { fade: 'in' },
+            { think: 'wakasugi', t: '何点取られても、立ち上がって……最後の一本を、止めた' },
+            { think: 'wakasugi', t: '俺がいたチームには……あんなやつは、いなかった' },
+            { say: 'wakasugi', t: '……米野 剛、か' },
+            { fade: 'out' }, { bg: null }, { caption: '〜次の日〜' },
+            { step: 'd6_club' }, { warp: ['clubroom', 6, 8, 'up'] }, { fade: 'in' },
+            { think: 'yoneno', t: '0対10……。あれが、全国一……' },
           ],
           no: [
             { say: 'yoneno', t: 'ちょ、ちょっと待ってくれ！' },
@@ -634,6 +644,72 @@ export const STEPS = {
       ],
     },
     lock: { '通学路へ': '試合はもうすぐたい！', '教室': '今日は試合の日たい', '部室': '準備はもうできとる' },
+  },
+  // 5-1 次の日・部室（若杉の入部・カミナリ杯への決意）。うつむいている菊池に話しかけると始まる
+  d6_club: {
+    day: '練習試合の次の日 放課後', goal: '部室でみんなと話す', target: ['clubroom', 3, 6], kit: ['school', 'clubroom'], tone: { school: 'day', clubroom: 'day' },
+    actors: {
+      clubroom: [
+        { who: 'kikuchi', x: 3, y: 6, dir: 'down' }, { who: 'iwayama', x: 10, y: 6, dir: 'down' }, { who: 'dewa', x: 11, y: 6, dir: 'down' },
+        { who: 'kagemura', x: 2, y: 4, dir: 'down' }, { who: 'kotouge', x: 4, y: 4, dir: 'down' }, { who: 'kobayashi', x: 5, y: 4, dir: 'down' },
+        { who: 'kurusu', x: 9, y: 7, dir: 'down' }, { who: 'noda', x: 8, y: 4, dir: 'down' }, { who: 'kudo', x: 11, y: 8, dir: 'left' }, { who: 'wanaka', x: 10, y: 8, dir: 'down' },
+      ],
+    },
+    talk: {
+      iwayama: [{ say: 'iwayama', t: '……' }],
+      dewa: [{ say: 'dewa', t: '……' }],
+      kagemura: [{ say: 'kagemura', t: '……' }],
+      kotouge: [{ say: 'kotouge', t: '……0対10、でしたね' }],
+      kobayashi: [{ say: 'kobayashi', t: '……昨日のこと、まだ夢みたいやね' }],
+      kurusu: [{ say: 'kurusu', t: '……ボールに、一回も触れんかった' }],
+      noda: [{ say: 'noda', t: '……記録、つけられませんでした。何も' }],
+      kudo: [{ say: 'kudo', t: '……' }],
+      wanaka: [{ say: 'wanaka', t: '……' }],
+      kikuchi: [
+        { say: 'kikuchi', t: '……剛' },
+        { say: 'iwayama', t: '……' }, { say: 'dewa', t: '……' }, { say: 'yoneno', t: '……' },
+        { sfx: 'door' },
+        { actor: { who: 'wakasugi', x: 6, y: 9, dir: 'up', kit: false } }, { move: 'wakasugi', to: 'hero', speed: 2.4 },
+        { say: 'wakasugi', t: '入部届、ここに出せばいいのか' },
+        { say: 'all', t: '…………え！？' },
+        { say: 'yoneno', t: 'わ、若杉！？', face: 'yoneno-shout' },
+        { say: 'wakasugi', t: '昨日の試合、見てた。……おまえのいるチームで、もう一度、やってみたくなった', face: 'wakasugi-smile' },
+        { say: 'yoneno', t: '若杉……！' },
+        { say: 'kurusu', t: 'ちょ、ちょっと待ってください。こいつ誰っすか' },
+        { say: 'noda', t: '……思い出しました。去年のカミナリ杯準優勝、江戸川青洲中の10番' },
+        { say: 'noda', t: '『煉獄の戦士』、若杉 雅也……' },
+        { say: 'all', t: 'えええーーっ！？' },
+        { say: 'kikuchi', t: '……なあ、みんな' },
+        { say: 'kikuchi', t: '昨日、すごい悔しかったよね。俺、あげん悔しかったの、初めてやった' },
+        { say: 'kikuchi', t: '出ようや、カミナリ杯' },
+        { say: 'kudo', t: '……おう。やられっぱなしじゃ、筋が通らねえ' },
+        { say: 'wanaka', t: '臥薪嘗胆！ この屈辱、必ず晴らしましょう！' },
+        { say: 'iwayama', t: 'おいも出るばい！' },
+        { say: 'dewa', t: 'しゃあないなあ、付き合っちゃるよ' },
+        { say: 'kurusu', t: '……俺の本気、見せる時が来たみたいっすね' },
+        { say: 'kotouge', t: '僕、エントリーの書類、調べておきます' },
+        { say: 'noda', t: '全能学園の試合の記録、全部見直します' },
+        { say: 'kobayashi', t: 'なんか、楽しくなってきたね〜' },
+        { say: 'kagemura', t: '……やろう' },
+        { say: 'yoneno', t: 'みんな……！' },
+        { say: 'yoneno', t: 'よーし！ 目指すは、カミナリ杯優勝ばい！！', face: 'yoneno-shout' },
+        { say: 'all', t: 'おおーーっ！！' },
+        { fade: 'out' }, { caption: '第一章 〜伝説のはじまり〜\nおわり' }, { caption: '第二章は準備中です' },
+        { step: 'ch1_end' }, { warp: ['school', 4, 17, 'down'] }, { fade: 'in' },
+      ],
+    },
+    lock: { 'グラウンドへ': 'みんな、うつむいとる……。なんか声かけな' },
+  },
+  // 第一章のおわり。町を自由に歩ける（第二章は準備中）
+  ch1_end: {
+    day: '第一章 おわり', goal: '第二章は準備中です', kit: ['school', 'clubroom'], tone: { school: 'day', clubroom: 'day' },
+    actors: {
+      school: [
+        { who: 'wakasugi', x: 13, y: 19, dir: 'down', talk: [{ say: 'wakasugi', t: '……練習、始めないのか。キャプテン' }] },
+        { who: 'kikuchi', x: 15, y: 19, dir: 'down', talk: [{ say: 'kikuchi', t: '剛、これからが本番やね' }] },
+        { who: 'imhs', x: 11, y: 9, dir: 'down', talk: [{ say: 'imhs', t: 'こんにちは。わたしは IMHS。この学校の前で、練習試合のお手伝いをしています' }, { say: 'imhs', t: '練習試合の相手は、いま準備しています。もう少し待っていてくださいね' }] },
+      ],
+    },
   },
 };
 export const FIRST_STEP = 'd1_room';

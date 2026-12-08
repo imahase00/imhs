@@ -883,7 +883,7 @@ await step('パズトレ: 一覧の6本目から起動 → 導入 → 密林の�
   await page.tap('#views [data-view="cards"]');
 });
 
-await step('イナビカリ α版: 7本目から起動 → タイトル → はじめから → 会話を進めて部屋を出る → 町で会話 → 再読み込みでつづきから → 必殺技と試合デモ（確認ページ）', async () => {
+await step('イナビカリ α版: 7本目から起動 → タイトル → はじめから → 部屋を出る → 再読み込みでつづきから → ミニゲーム → 試合当日 → 練習試合 → 第一章のおわり → 必殺技と試合デモ（確認ページ）', async () => {
   await page.goto(URL0, { waitUntil: 'networkidle0' });
   await page.tap('#views [data-view="grid"]');
   await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.tap('#grid [data-play="inabikari"]')]);
@@ -944,6 +944,16 @@ await step('イナビカリ α版: 7本目から起動 → タイトル → は�
   await page.$$eval('#ui button', (b) => b[1].click());
   await P.advance();
   assert.equal(await page.evaluate(() => window.__ib.asking), null, 'いいえを選ぶと、まだ始まらない');
+  // 練習試合（負けイベント）: 台本で0−10 → 操作できる時間 → 大地の手 → 切り上げ。負けても先へ進む
+  await P.tapCell(17, 18); await P.until(() => window.__ib.asking);
+  await page.$$eval('#ui button', (b) => b[0].click());
+  await P.until(() => window.__ib.mode === 'match');
+  assert.equal(await page.evaluate(() => window.__ib.match.state.home.length + ':' + window.__ib.match.state.away.length), '11:11', '甘栗中11人 対 全能学園11人');
+  await playMatch(page, { maxSec: 480 });
+  await P.until(() => window.__ib.save.step === 'd6_club' && !window.__ib.busy);
+  // 次の日の部室: 菊池に話しかけると若杉が入部して、第一章のおわり
+  await P.tapCell(3, 6); await P.until(() => window.__ib.save.step === 'ch1_end' && !window.__ib.busy);
+  assert.deepEqual(await P.state(), { place: 'school', cell: [4, 17], step: 'ch1_end' }, '第一章のおわり');
   await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.tap('#game .back')]);
   // 必殺技と試合デモは確認ページで
   await page.goto(pathToFileURL(join(ROOT, 'plans/inabikari/preview.html')).href);

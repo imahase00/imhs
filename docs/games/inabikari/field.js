@@ -56,7 +56,7 @@ export function createField(gl, ov, hooks) {
     stick = null; input.x = input.y = 0; F.safe = [x, y];
   };
   F.kit = false;
-  F.setActors = (list, kit = false) => { F.kit = kit; F.actors = list.map((a) => ({ ...a, L: lookOf(a.who, kit) })); };
+  F.setActors = (list, kit = false) => { F.kit = kit; F.actors = list.map((a) => ({ ...a, L: lookOf(a.who, a.kit ?? kit) })); };
   F.cell = () => [Math.floor(F.hero.x / T), Math.floor((F.hero.y - 2) / T)];
   F.stop = () => { F.hero.path = []; F.hero.goal = null; stick = null; input.x = input.y = 0; keys.clear(); };
 
@@ -88,7 +88,7 @@ export function createField(gl, ov, hooks) {
   F.findPath = findPath;
 
   // 台本で人を歩かせる: to はマス [x, y]、または 'hero'（主人公のとなりまで）。1秒に speed マス
-  F.addActor = (a) => { F.actors = F.actors.filter((q) => q.who !== a.who); F.actors.push({ ...a, L: lookOf(a.who, F.kit) }); };
+  F.addActor = (a) => { F.actors = F.actors.filter((q) => q.who !== a.who); F.actors.push({ ...a, L: lookOf(a.who, a.kit ?? F.kit) }); };
   F.removeActor = (who) => { F.actors = F.actors.filter((q) => q.who !== who); };
   F.actor = (who) => F.actors.find((q) => q.who === who);
   F.moveActor = (who, to, speed = 3.2) => new Promise((resolve) => {

@@ -12,7 +12,7 @@ import { loadSave, writeSave, holdGameLock, ConflictError } from '../../shared/s
 import { getAudioSettings } from '../../shared/settings.js';
 import { initServiceWorker } from '../../shared/sw-client.js';
 import { sfx, unlockAudio, setSfx } from './sound.js';
-import { createMatch, MINI } from './match.js';
+import { createMatch, MINI, ZENNO_PRACTICE } from './match.js';
 
 const $ = (s) => document.querySelector(s);
 const topCv = $('#top'), gl = $('#gl'), sceneCv = $('#scene'), ov = $('#ov'), ui = $('#ui');
@@ -184,8 +184,8 @@ async function useLink(l) {
     if (!busy) { await persist(); await checkEnter(); }
   }
 }
-// 試合: 勝つまでくり返す（負けたら lose の台本を流して、説明なしでもう一度）
-const MATCHES = { mini: MINI };
+// 試合: 勝つまでくり返す（負けたら lose の台本を流して、説明なしでもう一度）。台本で進む試合（負けイベント）は1回で先へ
+const MATCHES = { mini: MINI, zenno: ZENNO_PRACTICE };
 async function playMatch(c) {
   const box = $('#match');
   for (let first = true; ; first = false) {
@@ -194,7 +194,7 @@ async function playMatch(c) {
       match = createMatch(box, { ...MATCHES[c.match], tutorial: first, onEnd: resolve });
     });
     match.destroy(); match = null; box.hidden = true; mode = 'field';
-    if (res.win) return;
+    if (res.win || res.done) return;
     for (const x of norm(c.lose)) await exec(x);
   }
 }

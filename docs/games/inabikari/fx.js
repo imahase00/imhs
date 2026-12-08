@@ -181,20 +181,21 @@ function aura(P, x, y, t, cols, power = 1, seed = 0) {
 }
 
 // --- ピッチ ---------------------------------------------------------------
-let pitchCv = null;
-function pitch() {
-  if (pitchCv) return pitchCv;
-  pitchCv = document.createElement('canvas');
+// dirt: 学校の土のグラウンド（練習試合）
+const pitchCvs = {};
+function pitch(dirt = false) {
+  if (pitchCvs[dirt]) return pitchCvs[dirt];
+  const pitchCv = pitchCvs[dirt] = document.createElement('canvas');
   pitchCv.width = PW; pitchCv.height = PH;
   const P = new Px(pitchCv.getContext('2d'));
   for (let y = 0; y < PH; y += 1) {
     const band = Math.floor((y - GOAL_T) / 40) % 2;
-    P.rect(0, y, PW, 1, band ? '#45a23c' : '#4fb046');
+    P.rect(0, y, PW, 1, dirt ? (band ? '#b08a5c' : '#b8925f') : band ? '#45a23c' : '#4fb046');
   }
   // 芝のきめ
   for (let i = 0; i < 1600; i++) {
     const x = Math.floor(hash2(i, 1, 9) * PW), y = Math.floor(hash2(i, 2, 9) * PH);
-    P.rect(x, y, 1, 2, hash2(i, 3, 9) < 0.5 ? '#3c9434' : '#62c052');
+    P.rect(x, y, dirt ? 2 : 1, dirt ? 1 : 2, dirt ? (hash2(i, 3, 9) < 0.5 ? '#9a7650' : '#c8a274') : hash2(i, 3, 9) < 0.5 ? '#3c9434' : '#62c052');
   }
   const L = '#f4f6ee';
   const ln = (x, y, w, h) => P.rect(x, y, w, h, L);
@@ -210,13 +211,28 @@ function pitch() {
     P.arc(PW / 2, y0 + s * 50, 26, s > 0 ? 0.55 : -2.59, s > 0 ? 2.59 : -0.55, 2, L);
   }
   // 外の芝と看板
-  P.rect(0, 0, PW, 14, '#2c3240');
-  for (let i = 0; i < PW; i += 40) { P.rect(i + 2, 2, 36, 10, ['#d83a3a', '#3a6ad8', '#f0c030', '#4aa84a', '#e8e8e8', '#a84ab0'][(i / 40) % 6]); }
-  P.rect(0, PH - 14, PW, 14, '#2c3240');
+  if (dirt) { // 学校はフェンス
+    for (const y of [0, PH - 14]) { P.rect(0, y, PW, 14, '#5a9a48'); for (let i = 0; i < PW; i += 6) P.rect(i, y + 3, 1, 9, '#8a8e96'); P.rect(0, y + 3, PW, 1, '#a8acb4'); P.rect(0, y + 11, PW, 1, '#6a6e76'); }
+  } else {
+    P.rect(0, 0, PW, 14, '#2c3240');
+    for (let i = 0; i < PW; i += 40) { P.rect(i + 2, 2, 36, 10, ['#d83a3a', '#3a6ad8', '#f0c030', '#4aa84a', '#e8e8e8', '#a84ab0'][(i / 40) % 6]); }
+    P.rect(0, PH - 14, PW, 14, '#2c3240');
+  }
   return pitchCv;
 }
 // ピッチの外の観客席（ピッチの上と下に続く）
-let standsCv = null;
+let standsCv = null, groundsCv = null;
+// 学校のまわり（芝と木）
+function grounds() {
+  if (groundsCv) return groundsCv;
+  groundsCv = document.createElement('canvas');
+  groundsCv.width = PW; groundsCv.height = 240;
+  const P = new Px(groundsCv.getContext('2d'));
+  P.rect(0, 0, PW, 240, '#5a9a48');
+  for (let i = 0; i < 500; i++) P.rect(Math.floor(hash2(i, 4, 3) * PW), Math.floor(hash2(i, 5, 3) * 240), 1, 2, hash2(i, 6, 3) < 0.5 ? '#4a8a3c' : '#72b05a');
+  for (let i = 0; i < 9; i++) { const x = 14 + i * 27 + hash2(i, 7, 3) * 8, y = 30 + hash2(i, 8, 3) * 150; P.circ(x, y + 4, 15, '#2a5a2a'); P.circ(x, y, 14, '#3a7a34'); P.circ(x - 4, y - 4, 7, '#4e9444'); }
+  return groundsCv;
+}
 function stands() {
   if (standsCv) return standsCv;
   standsCv = document.createElement('canvas');
@@ -340,8 +356,8 @@ function lookOf(id, fallbackTeam) {
 function teamOf(t) { return LOOKS[t.user]?.team?.replace('GK', '') ?? 'amaguri'; }
 
 // 場面の基本の配置を、技の種類ごとに作る
-function setup(t) {
-  const S = { t: 0, parts: new Parts(), shake: 0, flash: 0, flashCol: '#ffffff', span: 0, actors: [], ball: { x: 0, y: 0, r: 3, spin: 0, show: true }, cam: 0, net: 0, dark: 0, tint: null, rnd: rng(7) };
+function setup(t, opts = {}) {
+  const S = { opts, t: 0, parts: new Parts(), shake: 0, flash: 0, flashCol: '#ffffff', span: 0, actors: [], ball: { x: 0, y: 0, r: 3, spin: 0, show: true }, cam: 0, net: 0, dark: 0, tint: null, rnd: rng(7) };
   const home = t.side === 'home';
   const myTeam = teamOf(t);
   const foeTeam = home ? 'zenno' : 'amaguri';
@@ -366,7 +382,7 @@ function setup(t) {
   } else if (t.kind === 'キーパー') {
     const top = !home; // 相手のキーパーは上のゴール
     S.keeper = U(t.user, 120, top ? GOAL_T + 14 : GOAL_B - 2, top ? 'down' : 'up');
-    const sh = t.shooter === 'wakasugi' ? LOOKS.wakasugi : mobLook(home ? 'zenno' : 'amaguri', 4);
+    const sh = opts.shooter ? LOOKS[opts.shooter] : t.shooter === 'wakasugi' ? LOOKS.wakasugi : mobLook(home ? 'zenno' : 'amaguri', 4);
     S.shooter = F(sh, 128, top ? 250 : 470, top ? 'up' : 'down');
     S.actors.push(S.keeper, S.shooter);
     S.from = [128, top ? 242 : 478];
@@ -461,15 +477,16 @@ function hud(ctx, P, t, S, time) {
   for (let y = 0; y < FRAME.TOP; y += 2) P.rect(0, y, FRAME.W, 1, '#121826');
   const home = '甘栗中', away = t.school === '甘栗中' ? '全能学園' : t.school;
   P.rect(4, 4, 232, 24, '#1e2638'); P.rect(4, 4, 232, 1, '#3a4660');
-  const a = textSprite(home, 16, '#ffffff'), b = textSprite(away.replace('中', '').slice(0, 4), 16, '#ffffff'), sc = textSprite('0-0', 16, '#ffd23f');
+  const a = textSprite(home, 16, '#ffffff'), b = textSprite(away.replace('中', '').slice(0, 4), 16, '#ffffff'), sc = textSprite(S.opts.score ?? '0-0', 16, '#ffd23f');
   ctx.drawImage(a, 6, 5); ctx.drawImage(sc, 6 + a.width, 5); ctx.drawImage(b, 6 + a.width + sc.width, 5);
-  const tm = textSprite('前半21分', 16, '#c8d0e0');
+  const tm = textSprite(S.opts.clock ?? '前半21分', 16, '#c8d0e0');
   ctx.drawImage(tm, 236 - tm.width, 5);
   // 縮図
   const mx = 8, my = 36, mw = 70, mh = 108;
-  P.rect(mx - 2, my - 2, mw + 4, mh + 4, '#2a3348'); P.rect(mx, my, mw, mh, '#2f7a34');
+  const pc = S.opts.dirt ? '#a8865a' : '#2f7a34';
+  P.rect(mx - 2, my - 2, mw + 4, mh + 4, '#2a3348'); P.rect(mx, my, mw, mh, pc);
   P.rect(mx, my + mh / 2, mw, 1, '#7ac06a'); P.ring(mx + mw / 2, my + mh / 2, 8, 1, '#7ac06a');
-  P.rect(mx + 22, my, 26, 6, '#7ac06a'); P.rect(mx + 23, my, 24, 5, '#2f7a34'); P.rect(mx + 22, my + mh - 6, 26, 6, '#7ac06a'); P.rect(mx + 23, my + mh - 5, 24, 5, '#2f7a34');
+  P.rect(mx + 22, my, 26, 6, '#7ac06a'); P.rect(mx + 23, my, 24, 5, pc); P.rect(mx + 22, my + mh - 6, 26, 6, '#7ac06a'); P.rect(mx + 23, my + mh - 5, 24, 5, pc);
   const k = mw / PW, kh = mh / PH;
   for (const A of S.actors) {
     const isHome = (A.L.team ?? '').startsWith('amaguri');
@@ -494,16 +511,18 @@ function hud(ctx, P, t, S, time) {
 }
 
 // --- 再生 -------------------------------------------------------------------
-export function playTech(t, canvas) {
+// opts（物語の試合）: user 打つ人を変える / shooter キーパー技でシュートを打つ人 / score・clock 上の画面の点数と時間 / dirt 土のグラウンド
+export function playTech(t0, canvas, opts = {}) {
+  const t = opts.user && opts.user !== t0.user ? { ...t0, user: opts.user, face: opts.face, userName: NAMES[opts.user] ?? opts.user } : t0;
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
   const P = new Px(ctx);
-  let S = setup(t);
+  let S = setup(t, opts);
   let time = 0;
   const END = t.end ?? (t.big ? 5.4 : 4.4);
   const step = (dt) => {
     time += dt;
-    if (time > END + 1.1) { time = 0; S = setup(t); }
+    if (time > END + 1.1) { time = 0; S = setup(t, opts); }
     S.t = time;
     S.parts.step(dt);
     S.shake = Math.max(0, S.shake - dt * 18);
@@ -528,9 +547,10 @@ function render(ctx, P, t, S, time) {
   ctx.save();
   if (S.span < 1) { ctx.beginPath(); ctx.rect(0, BY, FRAME.W, FRAME.BOT); ctx.clip(); }
   ctx.translate(sx, BY - cam + sy);
-  ctx.drawImage(stands(), 0, -240);
-  ctx.save(); ctx.translate(0, PH + 240); ctx.scale(1, -1); ctx.drawImage(stands(), 0, 0); ctx.restore();
-  ctx.drawImage(pitch(), 0, 0);
+  const out = S.opts.dirt ? grounds() : stands();
+  ctx.drawImage(out, 0, -240);
+  ctx.save(); ctx.translate(0, PH + 240); ctx.scale(1, -1); ctx.drawImage(out, 0, 0); ctx.restore();
+  ctx.drawImage(pitch(!!S.opts.dirt), 0, 0);
   // 上の画面ぶんのピッチの外（またがるとき）
   goal(P, true, S.goalTop ? S.net : 0);
   goal(P, false, !S.goalTop ? S.net : 0);
