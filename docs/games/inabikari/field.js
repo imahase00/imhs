@@ -5,7 +5,7 @@
 //  ・PC: 矢印キー / WASD で歩く、Z・Enter・スペースで目の前の人に話しかける
 import { MAPS, T } from './maps.js';
 import { LOOKS } from './sprites.js';
-import { MAPS3D, buildMap3D, drawMap3D, pickGround } from './world3d.js';
+import { MAPS3D, buildMap3D, drawMap3D, pickGround, projectPoint } from './world3d.js';
 import { FRAME } from './fx.js';
 import { PLACES, LINKS, SKY, EXTRA_LOOKS, LOOKS_AT } from './story.js';
 
@@ -88,10 +88,15 @@ export function createField(gl, ov, hooks) {
   F.findPath = findPath;
 
   // 台本で人を歩かせる: to はマス [x, y]、または 'hero'（主人公のとなりまで）。1秒に speed マス
+  // leave: 去っていくとき。画面から見えなくなって2秒たったら、着くのを待たずに消して先へ進む
   F.addActor = (a) => { F.actors = F.actors.filter((q) => q.who !== a.who); F.actors.push({ ...a, L: lookOf(a.who, a.kit ?? F.kit) }); };
   F.removeActor = (who) => { F.actors = F.actors.filter((q) => q.who !== who); };
   F.actor = (who) => F.actors.find((q) => q.who === who);
-  F.moveActor = (who, to, speed = 3.2) => new Promise((resolve) => {
+  const onScreen = (a) => {
+    const p = projectPoint(F.M, (a.fx ?? a.x) + 0.5, 1, (a.fy ?? a.y) + 0.9, FRAME.W, FRAME.BOT);
+    return !!p && p[0] > -12 && p[0] < FRAME.W + 12 && p[1] > -8 && p[1] < FRAME.BOT + 40;
+  };
+  F.moveActor = (who, to, speed = 3.2, leave = false) => new Promise((resolve) => {
     const a = F.actor(who);
     if (!a) { resolve(); return; }
     ignoreHero = false;
@@ -104,8 +109,9 @@ export function createField(gl, ov, hooks) {
     path ??= findPath(a.x, a.y, tx, ty, hero) ?? [];
     a.hidden = false;
     ignoreHero = true;
-    let i = 0, fx = a.x, fy = a.y, t = 0;
+    let i = 0, fx = a.x, fy = a.y, t = 0, offT = 0;
     const tick = () => {
+      if (leave) { offT = onScreen(a) ? 0 : offT + 1 / 60; if (offT >= 2) { F.removeActor(who); resolve(); return; } }
       if (i >= path.length) {
         a.fx = a.fy = undefined; a.f = 0;
         if (hero) a.dir = dirTo(F.hero.x / T - (a.x + 0.5), F.hero.y / T - (a.y + 0.9));

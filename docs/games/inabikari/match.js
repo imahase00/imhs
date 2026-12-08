@@ -10,6 +10,7 @@ import { TECHS, playTech, FRAME, drawFace, FACE_IDS } from './fx.js';
 import { MAPS3D, buildMap3D, drawMap3D, pickGround, projectPoint } from './world3d.js';
 import { Px, textSprite } from './px.js';
 import { drawTalkTop } from './top.js';
+import { createTalkText, plainLen } from './talk.js';
 
 // ピッチ（試合用のスタジアムのマス座標）。選手の大きさに対して広く取る（本家に近い広さ）
 const STADIUM_PITCH = { x0: 4, x1: 36, z0: 5, z1: 55, cx: 20, cz: 30, goalX0: 17, goalX1: 23 };
@@ -145,6 +146,7 @@ export function createMatch(root, cfgIn = {}) {
   const $ = (s) => root.querySelector(s);
   const topCv = $('.m-top'), gl = $('.m-gl'), ov = $('.m-ov'), fxCv = $('.m-fx'), cmd = $('.m-cmd');
   const tctx = topCv.getContext('2d');
+  const talkText = createTalkText($('.m-talk'));
   tctx.imageSmoothingEnabled = false;
   const TP = new Px(tctx);
   const octx = ov.getContext('2d');
@@ -222,7 +224,9 @@ export function createMatch(root, cfgIn = {}) {
     b.holder = p; b.vx = b.vz = b.vy = 0; b.y = 0; b.lastSide = p.side;
     if (p.side === 'home' && p.pos !== 'GK') G.ctrl = p;
   }
-  function show(text, sec = 1.2, big = true) { G.msg = { text, big }; G.msgT = sec; }
+  // col: 文字の色（自分たちに良いことは金、悪いことは青。ふつうは白）
+  const GOOD = '#ffd84a', BAD = '#8ab8ff';
+  function show(text, sec = 1.2, big = true, col = '#ffffff') { G.msg = { text, big, col }; G.msgT = sec; }
   // 操作の説明: 出ているあいだは試合を止め、画面を押すと次へ。then は説明が終わったあとにすること
   function tutor(key, then) {
     if (!cfg.tutorial || G.seen.has(key) || !TUTOR[key]) { then?.(); return; }
@@ -342,6 +346,7 @@ export function createMatch(root, cfgIn = {}) {
     keep: [{ k: 'catch', label: 'キャッチ' }, { k: 'punch', label: 'パンチング' }],
   };
   const MSG = { atk: 'ディフェンスが来た！ どうする？', def: 'ボールをうばえ！', shot: 'シュートだ！ どうする？', keep: '相手のシュートだ！ どうする？' };
+  const REVEAL = 1.9; // 数値を見せる時間（最後の 1.1 秒は勝ち負けも）
   function startBattle(B) {
     G.battle = B; G.phase = 'battle';
     for (const p of all()) p.moving = false;
@@ -443,8 +448,10 @@ export function createMatch(root, cfgIn = {}) {
     if (winC.k === 'tech') seq.push({ tech: winC.tech, full: true });
     B.seq = seq;
     B.atkC = atkC; B.defC = defC;
-    // まず両方の数値を見せる
-    G.phase = 'reveal'; G.revealT = 1.1;
+    // 読み合い: 必殺技なしのとき、読み勝った側（atk / def）
+    B.read = atkC.k !== 'tech' && defC.k !== 'tech' ? (BEATS[atkC.k] === defC.k ? 'atk' : 'def') : null;
+    // まず両方の選んだ動きと数値を見せ、少しおいて勝ったほうに「勝ち」
+    G.phase = 'reveal'; G.revealT = REVEAL;
   }
   function nextFx() {
     const B = G.battle;
@@ -476,12 +483,12 @@ export function createMatch(root, cfgIn = {}) {
     } else if (win === 'atk') {
       B.def.stun = 3.2; // 負けた選手は点滅して動けない
       B.atk.dash = 1.0; B.atk.safe = 3.5; // 抜いた直後はしばらく次の相手とぶつからない
-      show(B.atkC.k === 'tech' ? '抜いた！' : 'かわした！', 0.8, false);
+      show(B.atk.side === 'home' ? (B.atkC.k === 'tech' ? '抜いた！' : 'かわした！') : '抜かれた…', 1.3, true, B.atk.side === 'home' ? GOOD : BAD);
     } else {
       give(B.def);
       B.atk.stun = 3.2; B.def.safe = 3.0;
       if (B.def.side === 'home') G.ctrl = B.def;
-      show(B.defC.k === 'tech' ? '奪った！' : 'カット！', 0.8, false);
+      show(B.def.side === 'home' ? (B.defC.k === 'tech' ? '奪った！' : 'うばった！') : '取られた…', 1.3, true, B.def.side === 'home' ? GOOD : BAD);
     }
     G.battle = null;
   }
@@ -667,7 +674,7 @@ export function createMatch(root, cfgIn = {}) {
         const d = Math.hypot(p.x - b.x, p.z - b.z);
         if (d < bd) { bd = d; best = p; }
       }
-      if (best) { give(best); b.target = null; if (best.side !== b.lastSide) show('カット！', 0.6, false); }
+      if (best) { give(best); b.target = null; if (best.side !== b.lastSide) show(best.side === 'home' ? 'カット！' : 'カットされた…', 0.9, false, best.side === 'home' ? GOOD : BAD); }
     }
   }
   function stepFlight(dt) {
@@ -690,18 +697,18 @@ export function createMatch(root, cfgIn = {}) {
       G.score[side === 'home' ? 0 : 1]++;
       b.holder = null; b.vx = b.vz = 0;
       G.phase = 'goal'; G.kickSide = other(side);
-      show(side === 'home' ? 'ゴール！！' : '決められた…', 2);
+      show(side === 'home' ? 'ゴール！！' : '決められた…', 2, true, side === 'home' ? GOOD : BAD);
       if (cfg.goalsToWin && G.score[side === 'home' ? 0 : 1] >= cfg.goalsToWin) { G.phase = 'end'; G.endT = 2.2; }
     } else if (F.punch) {
       // パンチング: ボールを前へはじく（だれのボールでもない）
       const fwd = F.keeper.side === 'home' ? -1 : 1;
       b.holder = null; b.x = F.keeper.x; b.z = F.keeper.z + fwd * 0.6; b.vx = (rnd() - 0.5) * 6; b.vz = fwd * 9; b.vy = 4; b.lastSide = F.keeper.side; b.kickT = 0.3;
       G.phase = 'play';
-      show('はじいた！', 0.9, false);
+      show(F.keeper.side === 'home' ? 'はじいた！' : 'はじかれた…', 1.1, true, F.keeper.side === 'home' ? GOOD : BAD);
     } else {
       give(F.keeper);
       G.phase = G.dir ? 'cine' : 'play';
-      show(F.keeper.side === 'home' ? '止めた！' : '止められた！', 1, false);
+      show(F.keeper.side === 'home' ? '止めた！' : '止められた…', 1.3, true, F.keeper.side === 'home' ? GOOD : BAD);
       // キーパーはすぐ味方へ出す
       setTimeout(() => { if (G?.ball.holder === F.keeper && G.phase === 'play' && !G.dir) { const m = bestMate(F.keeper); if (m) pass(F.keeper, m); } }, F.keeper.side === 'home' ? 900 : 700);
     }
@@ -722,7 +729,7 @@ export function createMatch(root, cfgIn = {}) {
   const waiters = [];
   const until = (fn) => new Promise((res) => waiters.push({ fn, res }));
   const wait = (sec) => { const t0 = performance.now(); return until(() => performance.now() - t0 >= sec * 1000); };
-  const charsOf = (l) => [...l.t].length + (l.think ? 2 : 0);
+  const charsOf = (l) => plainLen(l.t) + (l.think ? 2 : 0);
   const talkDone = () => G.talk && G.talk.shown >= charsOf(G.talk.lines[G.talk.i]);
   function nextTalk() {
     const T2 = G.talk;
@@ -800,7 +807,7 @@ export function createMatch(root, cfgIn = {}) {
     await talk([{ who: 'yoneno', t: 'よーし、いくぞ！ 甘栗中、ファイトー！', face: 'yoneno-shout' }, { who: 'nanzoin', t: '……始めよう' }]);
     // 1. 開始10分は台本で: 一度もボールを奪えないまま、0−10
     await zennoGoal('nanzoin', { tech: 'hachiju', clock: 1, run: 1.4 });
-    await talk([{ who: 'dewa', t: 'な、なんや今の……ボールが、光っとった……' }, { who: 'noda', t: 'あれが『八十八ヶ砲』……！' }]);
+    await talk([{ who: 'dewa', t: 'な、なんや今の……ボールが、光っとった……' }, { who: 'noda', t: 'あれが『{八十八ヶ砲|はちじゅうはっかほう}』……！' }]);
     await zennoGoal('tsuhaguro', { tech: 'hachiju', clock: 2, run: 1.2 });
     await talk([{ who: 'iwayama', t: 'ふ、ふたりとも同じシュートば打てるとや……！？' }, { who: 'yoneno', t: 'くっ……まだまだ！ 次は止める！', face: 'yoneno-shout' }]);
     const order = ['sho', 'nanzoin', 'z7', 'tsuhaguro', 'sho', 'z8', 'nanzoin', 'tsuhaguro'];
@@ -829,7 +836,7 @@ export function createMatch(root, cfgIn = {}) {
       { who: 'nanzoin', t: 'なぜ立つ。もう結果は見えているだろう' },
       { who: 'yoneno', t: 'まだ……試合は、終わっとらん……！' },
       { who: 'yoneno', t: '俺がゴールを守っとる限り、甘栗中は負けとらんったい！', face: 'yoneno-shout' },
-      { who: 'nanzoin', t: '……津波黒' },
+      { who: 'nanzoin', t: '……{津波黒|つはぐろ}' },
       { who: 'tsuhaguro', t: '……' },
     ]);
     const ts = sideOf('tsuhaguro');
@@ -839,9 +846,9 @@ export function createMatch(root, cfgIn = {}) {
     yoneno.tech = 'daichi';
     await cut('daichi', { shooter: 'tsuhaguro' });
     await shotAt(ts, 'stop', 0.3);
-    show('止めた！！', 1.5);
+    show('止めた！！', 1.5, true, GOOD);
     await wait(1.2);
-    await talk([{ who: 'sho', t: 'と、止めた……！？ 津波黒のシュートを！？' }, { who: 'tsuhaguro', t: '……' }, { who: 'kikuchi', t: '剛……！' }, { who: 'yoneno', t: '止めた……。これが、俺の……！', face: 'yoneno-shout' }]);
+    await talk([{ who: 'sho', t: 'と、止めた……！？ {津波黒|つはぐろ}のシュートを！？' }, { who: 'tsuhaguro', t: '……' }, { who: 'kikuchi', t: '剛……！' }, { who: 'yoneno', t: '止めた……。これが、俺の……！', face: 'yoneno-shout' }]);
     // 4. 少しだけ試合（30秒ほど）。相手のシュートは、剛が全部止める
     G.dir = false; G.rig = { duel: 0.12, autoKeep: true };
     G.phase = 'play';
@@ -896,6 +903,12 @@ export function createMatch(root, cfgIn = {}) {
       const tri = (r) => [[ex + Math.cos(a) * r, ey + Math.sin(a) * r], [ex + Math.cos(a + 2.4) * r, ey + Math.sin(a + 2.4) * r], [ex + Math.cos(a - 2.4) * r, ey + Math.sin(a - 2.4) * r]];
       P.poly(tri(8), '#1c3a1c'); P.poly(tri(6), col);
     }
+    // ボールを持っている選手の足もとに、チームの色の輪（赤＝自分たち、青＝相手）
+    const bh = G.ball.holder;
+    if (bh && G.phase !== 'fx' && G.phase !== 'cut') {
+      const s = proj(bh.x, 0.02, bh.z);
+      if (s) { octx.save(); octx.strokeStyle = bh.side === 'home' ? '#ff6a3a' : '#5a9aff'; octx.lineWidth = 2; octx.globalAlpha = 0.9; octx.beginPath(); octx.ellipse(s[0], s[1], 9, 4, 0, 0, Math.PI * 2); octx.stroke(); octx.restore(); }
+    }
     // 操作する選手の印（頭の上の▼）
     if (c && G.phase !== 'fx' && !G.dir) {
       const s = proj(c.x, 2.15, c.z);
@@ -908,7 +921,7 @@ export function createMatch(root, cfgIn = {}) {
     }
     // 文字
     if (G.msg && G.msgT > 0 && !G.note && !G.talk) {
-      const t = textSprite(G.msg.text, 16, '#ffffff', '#1c1822');
+      const t = textSprite(G.msg.text, 16, G.msg.col ?? '#ffffff', '#1c1822');
       const sc = G.msg.big ? 2 : 1;
       octx.drawImage(t, Math.round(W / 2 - (t.width * sc) / 2), Math.round(H * 0.16 - (t.height * sc) / 2), t.width * sc, t.height * sc);
     }
@@ -930,8 +943,9 @@ export function createMatch(root, cfgIn = {}) {
   }
   function drawTop() {
     const P = TP;
-    if (G.talk) { const l = G.talk.lines[G.talk.i]; drawTalkTop(tctx, { kind: l.think ? 'think' : 'say', who: l.who, text: l.t, face: l.face, shown: G.talk.shown, done: talkDone() }); return; }
-    if (G.note) { drawTalkTop(tctx, { kind: 'sys', text: G.note.lines[G.note.i], shown: 999, done: true }); return; }
+    if (G.talk) { const l = G.talk.lines[G.talk.i]; const m = { kind: l.think ? 'think' : 'say', who: l.who, text: l.t, face: l.face, shown: G.talk.shown, done: talkDone() }; talkText({ ...m, face: drawTalkTop(tctx, m) }); return; }
+    if (G.note) { const m = { kind: 'sys', text: G.note.lines[G.note.i], shown: 999, done: true }; talkText({ ...m, face: drawTalkTop(tctx, m) }); return; }
+    talkText(null);
     P.rect(0, 0, W, FRAME.TOP, '#10141e');
     for (let y = 0; y < FRAME.TOP; y += 2) P.rect(0, y, W, 1, '#121826');
     // スコアと時間
@@ -942,7 +956,7 @@ export function createMatch(root, cfgIn = {}) {
     const tm = textSprite(G.clock != null ? `前半${String(Math.floor(G.clock)).padStart(2, '0')}分` : HALF_SEC ? `${G.half === 1 ? '前半' : '後半'}${String(min).padStart(2, '0')}分` : `先に${cfg.goalsToWin}点`, 16, '#c8d0e0');
     tctx.drawImage(tm, 236 - tm.width, 5);
     const B = G.battle;
-    if (B && (G.phase === 'battle' || G.phase === 'fx')) {
+    if (B && (G.phase === 'battle' || G.phase === 'reveal' || G.phase === 'fx')) {
       // VS: 左が甘栗中、右が全能学園
       const home = B.atk.side === 'home' ? B.atk : B.def, away = home === B.atk ? B.def : B.atk;
       // 斜めに分けた赤（甘栗中）と青（相手）
@@ -962,10 +976,32 @@ export function createMatch(root, cfgIn = {}) {
       const vs = textSprite('VS', 16, '#ffe14a', '#1c1822');
       tctx.save(); tctx.imageSmoothingEnabled = false; tctx.drawImage(vs, W / 2 - vs.width, 56, vs.width * 2, vs.height * 2); tctx.restore();
       // 選んだあと: 両者の数値（テクニック）
+      // 選んだあと: 両者の選んだ動き・数値。少しおいて、勝ったほうに「勝ち！」（読みが当たったら「読み勝ち！」）、負けたほうは暗く
       if (B.pow && (G.phase === 'reveal' || G.phase === 'fx')) {
-        const hp = home === B.atk ? B.pow[0] : B.pow[1], ap = home === B.atk ? B.pow[1] : B.pow[0];
-        const num = (v, x, win) => { const t = textSprite(String(v).padStart(3, '0'), 16, win ? '#ffd23f' : '#c8c8d0', '#1c1822'); tctx.save(); tctx.imageSmoothingEnabled = false; tctx.drawImage(t, x, 88, t.width * 2, t.height * 2); tctx.restore(); };
-        num(hp, 68, hp >= ap); num(ap, W - 68 - 56, ap > hp);
+        const homeAtk = home === B.atk;
+        const hp = homeAtk ? B.pow[0] : B.pow[1], ap = homeAtk ? B.pow[1] : B.pow[0];
+        const hc = homeAtk ? B.atkC : B.defC, acx = homeAtk ? B.defC : B.atkC;
+        const decided = G.phase === 'fx' || G.revealT <= 1.1;
+        const winSide = (B.result.win === 'atk' ? B.atk : B.def).side;
+        const readSide = B.read ? (B.read === 'atk' ? B.atk : B.def).side : null;
+        if (decided) P.alpha(0.55, () => P.poly(winSide === 'home' ? [[W / 2 + 18, 32], [W, 32], [W, 152], [W / 2 - 10, 152]] : [[0, 32], [W / 2 + 14, 32], [W / 2 - 14, 152], [0, 152]], '#000000'));
+        const label = (c) => (c.k === 'tech' ? techById(c.tech)?.name : Object.values(CMDS).flat().find((q) => q.k === c.k)?.label) ?? '';
+        const tag = (c, right) => {
+          const t = textSprite(label(c), 16, c.k === 'tech' ? '#ffd84a' : '#ffffff', '#1c1822');
+          const x = right ? W - 4 - t.width - 4 : 4;
+          P.rect(x, 40, t.width + 4, 19, '#0c0e16'); tctx.drawImage(t, x + 2, 40);
+        };
+        tag(hc, false); tag(acx, true);
+        const big = (s, x, y, col) => { const t = textSprite(s, 16, col, '#1c1822'); tctx.save(); tctx.imageSmoothingEnabled = false; tctx.drawImage(t, Math.round(x - t.width), y, t.width * 2, t.height * 2); tctx.restore(); };
+        const res = (side, x) => {
+          if (!decided) return;
+          const win = side === winSide;
+          const t = textSprite(win ? (readSide === side ? '読み勝ち！' : '勝ち！') : '負け', 16, win ? '#ffd84a' : '#9aa0b0', '#1c1822');
+          tctx.drawImage(t, Math.round(x - t.width / 2), 99);
+        };
+        big(String(hp).padStart(3, '0'), 66, 56, decided ? (winSide === 'home' ? '#ffd23f' : '#8a8a96') : '#ffffff');
+        big(String(ap).padStart(3, '0'), W - 66, 56, decided ? (winSide === 'away' ? '#ffd23f' : '#8a8a96') : '#ffffff');
+        res('home', 66); res('away', W - 66);
       }
       return;
     }
@@ -986,8 +1022,15 @@ export function createMatch(root, cfgIn = {}) {
       tpBar(c, 142, 80, 88);
     }
     // 操作の案内
-    const hint = G.ball.holder?.side === 'home' ? ['なぞる→ドリブル', '味方タップ→パス', 'ゴール→シュート'] : ['なぞる→走る', 'ぶつかる→奪う'];
-    if (!G.dir) hint.forEach((h, i) => { const t = textSprite(h, 16, '#9aa2b4'); tctx.drawImage(t, 76, 104 + i * 15); });
+    // いまボールを持っているチーム（赤＝自分たち、青＝相手）
+    const hs = G.ball.holder?.side;
+    if (hs) {
+      P.rect(74, 106, 162, 19, hs === 'home' ? '#8a2a1a' : '#24357a');
+      const t = textSprite(`${cfg.names[hs === 'home' ? 0 : 1]}のボール`, 16, '#ffffff');
+      tctx.drawImage(t, 78, 105);
+    }
+    const hint = hs === 'home' ? 'タップ→パス' : 'ぶつかって奪え';
+    if (!G.dir) { const t = textSprite(hint, 16, '#9aa2b4'); tctx.drawImage(t, 78, 128); }
   }
   function tpBar(p, x, y, w) {
     TP.rect(x, y, w, 7, '#0a0c12'); TP.rect(x + 1, y + 1, (w - 2) * (p.tp / p.st.tp), 5, '#3ab0e8');
@@ -998,7 +1041,7 @@ export function createMatch(root, cfgIn = {}) {
   newGame();
   return {
     step(dt) { step(dt); draw(); },
-    destroy() { ac.abort(); cmd.hidden = true; fxCv.hidden = true; },
+    destroy() { ac.abort(); cmd.hidden = true; fxCv.hidden = true; talkText(null); },
     get state() { return G; },
     reset: newGame,
     // テスト用: 指定の操作をそのまま行う

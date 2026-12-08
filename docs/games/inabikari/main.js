@@ -5,8 +5,9 @@ import { sprite, SW, SH, FOOT } from './sprites.js';
 import { MAPS3D } from './world3d.js';
 import { STEPS, MEMBERS, FIRST_STEP, FIRST_POS, LINKS, PLACES, ZENNO } from './story.js';
 import { createField, lookOf } from './field.js';
-import { drawFieldTop, drawTalkTop, drawTitleTop, wrap } from './top.js';
+import { drawFieldTop, drawTalkTop, drawTitleTop } from './top.js';
 import { textSprite } from './px.js';
+import { createTalkText, plainLen } from './talk.js';
 import { GAME_ID, SCHEMA, newSave, upgrade, summary } from './save-schema.js';
 import { loadSave, writeSave, holdGameLock, ConflictError } from '../../shared/storage.js';
 import { getAudioSettings } from '../../shared/settings.js';
@@ -18,6 +19,7 @@ import { makeGate } from './bg-gate.js';
 const $ = (s) => document.querySelector(s);
 const topCv = $('#top'), gl = $('#gl'), sceneCv = $('#scene'), ov = $('#ov'), ui = $('#ui');
 const tctx = topCv.getContext('2d'), sctx = sceneCv.getContext('2d');
+const talkText = createTalkText($('#talk')), capEl = $('#cap');
 tctx.imageSmoothingEnabled = false; sctx.imageSmoothingEnabled = false;
 ov.width = FRAME.W * 2; ov.height = FRAME.BOT * 2;
 
@@ -130,7 +132,7 @@ async function exec(c) {
   // 町の上の人の出入り
   if (c.actor) return field.addActor(c.actor);
   if (c.remove) return field.removeActor(c.remove);
-  if (c.move) return field.moveActor(c.move, c.to, c.speed);
+  if (c.move) return field.moveActor(c.move, c.to, c.speed, c.leave);
   if (c.turn) { const a = field.actor(c.turn); if (a) a.dir = c.dir; return; }
   if (c.hero) return field.placeHero(...c.hero);
   if (c.save) return persist();
@@ -293,8 +295,9 @@ function starFor(target) {
 
 // --- 描く ---
 function drawTop() {
+  if (msg) { const face = drawTalkTop(tctx, msg); talkText({ ...msg, face }); return; }
+  talkText(null);
   if (mode === 'title' || mode === 'boot') { drawTitleTop(tctx); return; }
-  if (msg) { drawTalkTop(tctx, msg); return; }
   const st = step();
   const count = st.count ? { label: st.count.label, of: st.count.of.length, n: st.count.of.filter((w) => save.flags[`t:${save.step}:${w}`]).length } : null;
   drawFieldTop(tctx, {
@@ -332,12 +335,12 @@ function drawScene(dt) {
     }
   }
   if (scene.fade > 0) { sctx.fillStyle = `rgba(0,0,0,${scene.fade})`; sctx.fillRect(0, 0, FRAME.W, FRAME.BOT); }
+  // 暗転中の文字（読みやすい端末の文字で重ねる）
   if (caption) {
     caption.t += dt;
-    const lines = wrap(caption.text, 13);
-    lines.forEach((line, i) => { const t = textSprite(line, 16, '#ffffff', '#000000'); sctx.drawImage(t, Math.round(FRAME.W / 2 - t.width / 2), Math.round(FRAME.BOT / 2 - lines.length * 11 + i * 22)); });
-    if (caption.t > 1.4 + [...caption.text].length * 0.06) advance();
-  }
+    if (capEl.dataset.text !== caption.text) { capEl.dataset.text = caption.text; capEl.textContent = caption.text; capEl.hidden = false; }
+    if (caption.t > 1.4 + plainLen(caption.text) * 0.06) advance();
+  } else if (!capEl.hidden) { capEl.hidden = true; capEl.dataset.text = ''; }
 }
 
 // 全能学園のバス（横から見た、黒くて金の線の大きなバス）
@@ -464,7 +467,7 @@ function frame(now) {
     const before = Math.floor(msg.shown);
     msg.shown += dt * 40;
     if (Math.floor(msg.shown) !== before && before % 3 === 0) sfx('talk');
-    if (msg.shown >= [...msg.text].length + (msg.kind === 'think' ? 2 : 0)) msg.done = true;
+    if (msg.shown >= plainLen(msg.text) + (msg.kind === 'think' ? 2 : 0)) msg.done = true;
   }
   if (toast) { toast.t -= dt; if (toast.t <= 0) toast = null; }
   // その場所で聞こえる音（河川敷のボールを蹴る音など）

@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { STEPS, CAST, LINKS, PLACES, LOOKS_AT, FIRST_STEP, FIRST_POS, MEMBERS } from '../docs/games/inabikari/story.js';
 import { validate, upgrade, newSave, describe, SCHEMA } from '../docs/games/inabikari/save-schema.js';
+import { plain, plainLen } from '../docs/games/inabikari/talk.js';
 
 // 台本の命令をすべて並べる（はい・いいえや負けたときの台本の中も）
 function* walk(id, l) {
@@ -25,7 +26,11 @@ test('台本に出てくる人・場面・場所・一枚絵はすべて定義�
     if (c.warp) assert.ok(c.warp[0] in PLACES, `${id}: ${c.warp[0]}`);
     if (c.bg) assert.ok(BG.includes(c.bg), `${id}: ${c.bg}`);
     if (c.actors) for (const a of c.actors) assert.ok(a.who in CAST, `${id}: ${a.who}`);
-    if (c.say || c.think || c.sys) assert.ok((c.t ?? c.sys).length <= 70, `${id}: 長すぎるセリフ ${c.t ?? c.sys}`);
+    if (c.say || c.think || c.sys) {
+      const t = c.t ?? c.sys;
+      assert.ok(plain(t).length <= 70, `${id}: 長すぎるセリフ ${t}`);
+      assert.ok(!/[{}|]/.test(plain(t)), `${id}: フリガナの書き方 {漢字|かな} がこわれている ${t}`);
+    }
     if (c.ask) assert.ok(c.yes && c.no, `${id}: はい・いいえの両方の台本`);
     if (c.bgmove) assert.ok(c.to?.length === 2, `${id}: 歩く先`);
   }
@@ -58,4 +63,9 @@ test('新しいセーブは正しい形。おかしなデータは読まない�
   assert.ok(validate({ ...s, place: 'mars' }).length);
   assert.ok(validate({ ...s, flags: { a: 1 } }).length);
   assert.match(describe(s, new Date().toISOString()).label, /1日目 朝・剛の部屋/);
+});
+
+test('フリガナ: {漢字|かな} は文字送りでは漢字の数だけ数える', () => {
+  assert.equal(plain('{臥薪嘗胆|がしんしょうたん}！ この屈辱'), '臥薪嘗胆！ この屈辱');
+  assert.equal(plainLen('{南蔵院|なんぞういん} {遥斗|はると}'), 6);
 });

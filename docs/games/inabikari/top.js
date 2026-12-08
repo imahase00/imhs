@@ -85,7 +85,7 @@ export function drawFieldTop(ctx, v) {
   }
 }
 
-/** 会話: 顔・名前・文章（文字送り） */
+/** 会話: 顔と名前の札。文章は talk.js が端末の文字で重ねる。顔を出したら true */
 export function drawTalkTop(ctx, m) {
   const P = new Px(ctx);
   P.rect(0, 0, TOP_W, TOP_H, '#141824');
@@ -97,27 +97,17 @@ export function drawTalkTop(ctx, m) {
     frameBox(P, 4, 4, 70, 70);
     drawFace(ctx, face, 7, 7, 1);
     P.rect(80, 8, 154, 24, '#262c3e');
-    put(ctx, who?.name ?? '', 86, 11, 16, ACC);
-    if (think) put(ctx, '（心の声）', 86, 40, 16, SUB);
-    ty = 80;
+    const nm = txt(who?.name ?? '', 16, ACC);
+    ctx.drawImage(nm, 86, 11);
+    if (think) put(ctx, '心の声', 86 + nm.width + 8, 11, 16, SUB);
   } else {
     P.rect(4, 4, 232, 24, sys ? '#3a3420' : '#262c3e');
-    put(ctx, sys ? '説明' : (who?.name ?? ''), 10, 7, 16, ACC);
-    ty = 34;
-  }
-  const lines = wrap(think ? `（${m.text}）` : m.text, 14);
-  const shown = Math.floor(m.shown);
-  let k = 0, y = ty;
-  const color = think ? '#b8d8ff' : sys ? '#ffe8a0' : FG;
-  for (const line of lines) {
-    const a = [...line];
-    const vis = a.slice(0, Math.max(0, shown - k)).join('');
-    k += a.length;
-    if (vis) put(ctx, vis, 8, y, 16, color);
-    y += 22;
-    if (y > TOP_H - 16) break;
+    const nm = txt(sys ? '説明' : (who?.name ?? ''), 16, ACC);
+    ctx.drawImage(nm, 10, 7);
+    if (think) put(ctx, '心の声', 10 + nm.width + 8, 7, 16, SUB);
   }
   if (m.done && Math.floor(performance.now() / 300) % 2 === 0) P.poly([[TOP_W - 18, TOP_H - 14], [TOP_W - 8, TOP_H - 14], [TOP_W - 13, TOP_H - 7]], ACC);
+  return !!(face && !sys);
 }
 
 /** タイトル */

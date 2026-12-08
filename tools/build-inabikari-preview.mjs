@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = join(ROOT, 'docs/games/inabikari');
-const FILES = ['px.js', 'sprites.js', 'maps.js', 'gl3d.js', 'world3d.js', 'fx.js', 'story.js', 'top.js', 'match.js', 'preview.js'];
+const FILES = ['px.js', 'sprites.js', 'maps.js', 'gl3d.js', 'world3d.js', 'fx.js', 'story.js', 'top.js', 'talk.js', 'match.js', 'preview.js'];
 const FONT = join(ROOT, 'tools/fonts/DotGothic16-Regular.ttf'); // 原本（OFL）。使う文字だけをHTMLに入れる
 const OUT = join(ROOT, 'plans/inabikari/preview.html');
 const OUT_FONT = join(SRC, 'font/ib.woff'); // ゲーム本体（docs/games/inabikari/index.html）が使うフォント

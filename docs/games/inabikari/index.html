@@ -19,15 +19,18 @@
 <body>
 <div id="game">
   <canvas id="top" width="240" height="152" aria-label="上の画面"></canvas>
+  <div id="talk" class="talk" hidden aria-live="polite"></div>
   <div class="gap"></div>
   <div class="bot">
     <canvas id="gl" width="240" height="360"></canvas>
     <canvas id="scene" width="240" height="360"></canvas>
     <canvas id="ov" aria-label="下の画面（タッチで操作）"></canvas>
+    <div id="cap" hidden></div>
     <div id="ui"></div>
   </div>
   <div id="match" hidden>
     <canvas class="m-top" width="240" height="152"></canvas>
+    <div class="talk m-talk" hidden aria-live="polite"></div>
     <div class="m-gap"></div>
     <div class="m-bot"><canvas class="m-gl" width="240" height="360"></canvas><canvas class="m-ov" width="240" height="360"></canvas><div class="m-cmd" hidden></div></div>
     <canvas class="m-fx" width="240" height="520" hidden></canvas>

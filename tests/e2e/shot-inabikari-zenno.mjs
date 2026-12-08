@@ -27,12 +27,17 @@ await P.tapCell(17, 18); await P.until(() => window.__ib.asking);
 await page.$$eval('#ui button', (b) => b[0].click());
 await P.until(() => window.__ib.mode === 'match');
 const t0 = Date.now();
+let reveals = 0;
+const fast = setInterval(async () => {
+  const r = await page.evaluate(() => { const m = window.__ib.match; return m && m.state.phase === 'reveal' ? m.state.revealT : null; }).catch(() => null);
+  if (r != null && reveals < 6) { reveals++; await shot(`reveal-${r.toFixed(1)}`).catch(() => {}); }
+}, 400);
 const timer = setInterval(async () => {
   const ph = await page.evaluate(() => { const m = window.__ib.match; if (!m) return null; const G = m.state; return `${G.phase}-${G.score.join('')}-${G.talk ? 'talk' : ''}`; }).catch(() => null);
   if (ph) { console.log(Math.round((Date.now() - t0) / 1000), ph); await shot(ph).catch(() => {}); }
 }, 3000);
 const r = await playMatch(page, { maxSec: 420 });
-clearInterval(timer);
+clearInterval(timer); clearInterval(fast);
 console.log('match', r, Math.round((Date.now() - t0) / 1000), 's');
 await P.until(() => window.__ib.msg?.who === 'wakasugi'); await sleep(800); await shot('bank');
 await P.advance(); console.log(await P.state());

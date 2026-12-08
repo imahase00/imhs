@@ -4,7 +4,7 @@
 html, body { margin: 0; height: 100%; background: #000; overflow: hidden; overscroll-behavior: none; }
 body { display: flex; align-items: center; justify-content: center; font: 16px/1.5 DotGothic16, system-ui, sans-serif; color: #f4f0e8;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-#game { position: relative; width: min(100vw, calc((100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 0.4615)); aspect-ratio: 240 / 520; touch-action: none; }
+#game { container-type: inline-size; position: relative; width: min(100vw, calc((100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 0.4615)); aspect-ratio: 240 / 520; touch-action: none; }
 #game canvas { display: block; image-rendering: pixelated; }
 #top { position: absolute; left: 0; top: 0; width: 100%; height: 29.231%; }
 .gap { position: absolute; left: 0; top: 29.231%; width: 100%; height: 1.539%; background: #24262e; }
@@ -20,6 +20,19 @@ body { display: flex; align-items: center; justify-content: center; font: 16px/1
 .menu button small { display: block; font-size: 13px; color: #c8d0f0; }
 .menu .ghost { background: #2a2c36; border-color: #6a6e80; }
 .back { position: absolute; right: 2px; top: 1px; width: 26px; height: 20px; display: flex; align-items: center; justify-content: center; color: #c8d0e8; text-decoration: none; font-size: 15px; background: #0008; border-radius: 4px; z-index: 2; }
+/* セリフ: 端末の読みやすい文字で上の画面に重ねる（1u = 画面の幅 / 240）。顔があるときは、顔の右から書きはじめて下へ回りこむ */
+.talk { --u: calc(100cqw / 240); position: absolute; left: 0; top: 0; width: 100%; height: 29.231%; overflow: hidden; pointer-events: none;
+  padding: calc(var(--u) * 33) calc(var(--u) * 8) 0; font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", Meiryo, system-ui, sans-serif;
+  font-size: calc(var(--u) * 13.5); font-weight: 600; line-height: 1.62; color: #f4f0e8; letter-spacing: 0.02em; text-shadow: 0 1px 0 #000; word-break: normal; line-break: strict; }
+.talk.f { padding-top: calc(var(--u) * 37); }
+.talk .sp { float: left; width: calc(var(--u) * 70); height: calc(var(--u) * 41); }
+.talk.k-think { color: #b8d8ff; }
+.talk.k-sys { color: #ffe8a0; }
+.talk ruby { ruby-position: over; }
+.talk rt { font-size: 0.5em; font-weight: 600; line-height: 1; letter-spacing: 0; }
+#cap { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 0 12%; text-align: center; white-space: pre-line; pointer-events: none;
+  font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", Meiryo, system-ui, sans-serif; font-weight: 600; font-size: calc(100cqw / 240 * 15); line-height: 1.8; color: #fff; }
+#cap[hidden] { display: none; }
 /* 試合（上3：下7 の2画面をまるごと重ねる） */
 #match { position: absolute; inset: 0; background: #0c0d10; z-index: 1; }
 #match[hidden], #match [hidden] { display: none !important; }

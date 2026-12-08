@@ -99,7 +99,7 @@ export const LOOKS_AT = {
   ],
   room: [
     { at: [4, 1], area: [3, 0, 3, 2], label: '机', say: [{ think: 'yoneno', t: '『カミナリ杯 優勝までの道』……一ページ目しか書いとらん' }] },
-    { at: [6, 0], label: 'ポスター', say: [{ think: 'yoneno', t: '去年のカミナリ杯の決勝。全能学園と、江戸川青洲……' }] },
+    { at: [6, 0], label: 'ポスター', say: [{ think: 'yoneno', t: '去年のカミナリ杯の決勝。全能学園と、{江戸川青洲|えどがわせいしゅう}……' }] },
     { at: [6, 11], label: 'かばん', say: [{ think: 'yoneno', t: 'スパイクとボール。毎朝ちゃんと磨いとる。相棒たい' }] },
     { at: [9, 5], area: [8, 0, 4, 6], label: 'ベッド', say: [{ think: 'yoneno', t: 'まだ寝る時間やない' }] },
   ],
@@ -111,6 +111,7 @@ export const LOOKS_AT = {
 //   { say: 人, t: 文, face?: 顔 }  会話 / { think: 人, t } 心の声 / { sys: 文 } 説明 / { caption: 文 } 暗転して文字
 //   { fade: 'out' | 'in' } / { bg: 一枚絵 | null } / { warp: [場所, x, y, 向き] } / { step: 次の場面 } / { set: しるし }
 //   { sfx: 音 } / { wait: 秒 } / { anim: 名前 } / { save: true } / { bgmove: 人, to: [x, y], speed }（一枚絵の上で歩く）
+//   { move: 人, to: [x, y] | 'hero', speed, leave }（leave: 去るとき。画面から消えて2秒で先へ）
 //   { ask: 問い, yes: 台本, no: 台本 }（はい・いいえ） / { match: 試合, lose: 負けたときの台本 }
 export const STEPS = {
   // 1-1 朝・剛の部屋
@@ -202,7 +203,7 @@ export const STEPS = {
       kurusu: [{ say: 'kurusu', t: '俺が本気出したら、この辺のチームなんか相手にならんっすよ。まあ、出さんけど' }],
       noda: [{ say: 'noda', t: 'キャプテン、去年の地区予選の記録、まとめときました。……全敗です' }],
       kudo: [{ say: 'kudo', t: '剛。おまえがキャプテンなら、俺はついていく。それが筋ってもんよ' }],
-      wanaka: [{ say: 'wanaka', t: '一意専心！ 本日も精進あるのみです！' }],
+      wanaka: [{ say: 'wanaka', t: '{一意専心|いちいせんしん}！ 本日も精進あるのみです！' }],
       imhs: [
         { say: 'imhs', t: 'こんにちは。わたしは IMHS。この学校の前で、練習試合のお手伝いをしています' },
         { say: 'imhs', t: '戦ったことのある相手となら、いつでも試合を組めますよ。……今はまだ、相手がいないようですね' },
@@ -296,7 +297,7 @@ export const STEPS = {
         { hero: [3, 10, 'up'] },
         { say: 'teacher', t: 'はい静かに〜。今日から、このクラスに転校生が来ます。……入ってきなさい' },
         { actor: { who: 'wakasugi', x: 9, y: 12, dir: 'up' } }, { move: 'wakasugi', to: [8, 4], speed: 2.4 }, { turn: 'wakasugi', dir: 'down' },
-        { say: 'teacher', t: '神奈川から来た、若杉 雅也くんです' },
+        { say: 'teacher', t: '神奈川から来た、若杉 {雅也|まさや}くんです' },
         { say: 'wakasugi', t: '……若杉です。よろしく' },
         { say: 'student2', t: 'ちょっ、イケメンやん……！' },
         { say: 'student3', t: '白い髪、地毛なんかな!?' },
@@ -334,7 +335,7 @@ export const STEPS = {
         { say: 'wakasugi', t: '入らない' },
         { say: 'yoneno', t: 'なしてや！', face: 'yoneno-shout' },
         { say: 'wakasugi', t: '言う必要ある？' },
-        { move: 'wakasugi', to: [9, 12], speed: 2.6 }, { remove: 'wakasugi' },
+        { move: 'wakasugi', to: [9, 12], speed: 2.6, leave: true }, { remove: 'wakasugi' },
         { think: 'yoneno', t: '……あきらめんぞ。放課後、もう一回たい！' },
         { fade: 'out' }, { caption: '〜放課後〜' }, { step: 'd2_after' }, { warp: ['school', 15, 9, 'down'] }, { fade: 'in' },
       ],
@@ -353,7 +354,7 @@ export const STEPS = {
         { say: 'wakasugi', t: 'しつこい' },
         { say: 'yoneno', t: 'しつこいのが俺の取り柄やけん！', face: 'yoneno-shout' },
         { say: 'wakasugi', t: '……取り柄じゃないだろ、それ' },
-        { move: 'wakasugi', to: [15, 29], speed: 2.6 }, { remove: 'wakasugi' },
+        { move: 'wakasugi', to: [15, 29], speed: 2.6, leave: true }, { remove: 'wakasugi' },
         { think: 'yoneno', t: 'くっそ〜……。よし、今日は部活のあとも、特訓たい！' },
         { fade: 'out' }, { caption: '〜部活のあと〜' }, { step: 'd2_river' }, { warp: ['school', 15, 29, 'down'] }, { fade: 'in' },
       ],
@@ -369,10 +370,10 @@ export const STEPS = {
     lock: { '剛の家': '特訓が先たい！', '教室': 'もう放課後たい', '部室': 'もう片付けた', '公園へ': '若杉に声かけてから行こ' },
     talk: {
       wakasugi: [
-        { say: 'yoneno', t: 'おまえ、去年のカミナリ杯に出とったっちゃないと？ 江戸川青洲の……' },
+        { say: 'yoneno', t: 'おまえ、去年のカミナリ杯に出とったっちゃないと？ {江戸川青洲|えどがわせいしゅう}の……' },
         { say: 'wakasugi', t: '……' },
         { say: 'wakasugi', t: '人違いだ' },
-        { move: 'wakasugi', to: [25, 22], speed: 2.6 }, { remove: 'wakasugi' },
+        { move: 'wakasugi', to: [25, 22], speed: 2.6, leave: true }, { remove: 'wakasugi' },
         { actor: { who: 'kikuchi', x: 25, y: 21, dir: 'down' } }, { move: 'kikuchi', to: 'hero', speed: 2.6 },
         { say: 'kikuchi', t: '剛、あんまり無理に誘うと、余計に来んくなるよ' },
         { say: 'yoneno', t: 'わかっとう。ばってん……あいつ、ボール蹴っとるとき、楽しそうやなかった' },
@@ -412,9 +413,9 @@ export const STEPS = {
       kotouge: [{ say: 'kotouge', t: 'キャプテン、ボールの空気、入れておきました' }],
       kobayashi: [{ say: 'kobayashi', t: '今日って、なんか起こりそうな気がせん？ なんとなくやけど〜' }],
       kurusu: [{ say: 'kurusu', t: 'その若杉ってやつ、ほんとにそんなすごいんすか？ 俺よりも？' }],
-      noda: [{ say: 'noda', t: '江戸川青洲中……去年の全国準優勝校ですね。少し調べてみます' }],
+      noda: [{ say: 'noda', t: '{江戸川青洲|えどがわせいしゅう}中……去年の全国準優勝校ですね。少し調べてみます' }],
       kudo: [{ say: 'kudo', t: '何度断られても頭を下げに行く。剛、おまえのそういうとこ、嫌いじゃねえ' }],
-      wanaka: [{ say: 'wanaka', t: '七転八起！ キャプテンの姿勢、見習います！' }],
+      wanaka: [{ say: 'wanaka', t: '{七転八起|しちてんはっき}！ キャプテンの姿勢、見習います！' }],
       kikuchi: [
         { say: 'kikuchi', t: '剛、来たね。……さっき、先生が剛のこと探しよったよ' },
         { say: 'yoneno', t: '先生が？ なんやろ' },
@@ -433,7 +434,7 @@ export const STEPS = {
         { say: 'yoneno', t: 'なん言いよっと！ 全国トップの技を、目の前で見られるとばい！', face: 'yoneno-shout' },
         { say: 'yoneno', t: 'こげなチャンス、二度となかぞ！ 一週間、みっちり練習するけん！' },
         { say: 'kudo', t: '……キャプテンがそう言うなら、やるしかねえな' },
-        { say: 'wanaka', t: '背水之陣！ 受けて立ちましょう！' },
+        { say: 'wanaka', t: '{背水之陣|はいすいのじん}！ 受けて立ちましょう！' },
         { step: 'd3_practice' },
       ],
     },
@@ -485,7 +486,7 @@ export const STEPS = {
         { say: 'iwayama', t: 'うおおっ！ ……と、届かんばい〜' },
         { say: 'kotouge', t: 'キャプテン、全能学園の去年の試合の点差を調べました。……平均で、9点差です' },
         { say: 'dewa', t: 'きゅ、9点……' },
-        { say: 'noda', t: 'それと、キャプテンの南蔵院 遥斗には『八十八ヶ砲』というシュートがあります' },
+        { say: 'noda', t: 'それと、キャプテンの{南蔵院|なんぞういん} {遥斗|はると}には『{八十八ヶ砲|はちじゅうはっかほう}』というシュートがあります' },
         { say: 'noda', t: '……公式戦で、止めたキーパーはまだいません' },
         { say: 'yoneno', t: '止めたやつがおらんなら、俺が最初になるだけたい！', face: 'yoneno-shout' },
         { say: 'kurusu', t: '……キャプテンのそういうとこ、ちょっとだけ尊敬するっす' },
@@ -520,7 +521,7 @@ export const STEPS = {
         { say: 'wakasugi', t: 'やめとけ。あいつらは、おまえらが相手にできるチームじゃない' },
         { say: 'yoneno', t: 'やってみらんとわからんやろうが！', face: 'yoneno-shout' },
         { say: 'wakasugi', t: '……わかるよ。俺は、わかる' },
-        { move: 'wakasugi', to: [25, 22], speed: 2.6 }, { remove: 'wakasugi' },
+        { move: 'wakasugi', to: [25, 22], speed: 2.6, leave: true }, { remove: 'wakasugi' },
         { think: 'yoneno', t: '「俺は、わかる」……か。あいつ、全能学園と戦ったことがあるとかな' },
         { fade: 'out' }, { caption: '〜試合の前の夜〜' }, { step: 'd4_eve' }, { warp: ['room', 6, 9, 'up'] }, { fade: 'in' },
       ],
@@ -558,7 +559,7 @@ export const STEPS = {
       kurusu: [{ say: 'kurusu', t: '全国一だか何だか知らんっすけど、俺の足についてこれますかね' }],
       noda: [{ say: 'noda', t: '全能学園、去年の公式戦は負けなしです。……一度も' }],
       kudo: [{ say: 'kudo', t: '相手が誰だろうと、売られた試合は買う。それが筋ってもんよ' }],
-      wanaka: [{ say: 'wanaka', t: '明鏡止水！ 心を静めて、迎え撃ちます！' }],
+      wanaka: [{ say: 'wanaka', t: '{明鏡止水|めいきょうしすい}！ 心を静めて、迎え撃ちます！' }],
       kikuchi: [
         { say: 'kikuchi', t: 'おはよ、剛。全能学園、もうすぐ着くって' },
         { say: 'yoneno', t: 'おう。いよいよやな' },
@@ -615,9 +616,9 @@ export const STEPS = {
       kotouge: [{ say: 'kotouge', t: 'ユニフォームの金色、本物の刺繍ですね……' }],
       kobayashi: [{ say: 'kobayashi', t: '白いユニフォーム、かっこよかね〜。汚れたら大変そう〜' }],
       kurusu: [{ say: 'kurusu', t: '……ま、まあ、見た目だけなら負けてないっすよ' }],
-      noda: [{ say: 'noda', t: '14番が南蔵院 遥斗。全能学園のキャプテンで、司令塔です' }],
+      noda: [{ say: 'noda', t: '14番が{南蔵院|なんぞういん} {遥斗|はると}。全能学園のキャプテンで、司令塔です' }],
       kudo: [{ say: 'kudo', t: '剛。行ってこい。キャプテン同士のあいさつだ' }],
-      wanaka: [{ say: 'wanaka', t: '堅忍不抜！ 最後まで、あきらめません！' }],
+      wanaka: [{ say: 'wanaka', t: '{堅忍不抜|けんにんふばつ}！ 最後まで、あきらめません！' }],
       nanzoin: [
         { say: 'nanzoin', t: '準備はいいか、米野 剛' },
         {
@@ -676,14 +677,14 @@ export const STEPS = {
         { say: 'wakasugi', t: '昨日の試合、見てた。……おまえのいるチームで、もう一度、やってみたくなった', face: 'wakasugi-smile' },
         { say: 'yoneno', t: '若杉……！' },
         { say: 'kurusu', t: 'ちょ、ちょっと待ってください。こいつ誰っすか' },
-        { say: 'noda', t: '……思い出しました。去年のカミナリ杯準優勝、江戸川青洲中の10番' },
-        { say: 'noda', t: '『煉獄の戦士』、若杉 雅也……' },
+        { say: 'noda', t: '……思い出しました。去年のカミナリ杯準優勝、{江戸川青洲|えどがわせいしゅう}中の10番' },
+        { say: 'noda', t: '『{煉獄|れんごく}の戦士』、若杉 {雅也|まさや}……' },
         { say: 'all', t: 'えええーーっ！？' },
         { say: 'kikuchi', t: '……なあ、みんな' },
         { say: 'kikuchi', t: '昨日、すごい悔しかったよね。俺、あげん悔しかったの、初めてやった' },
         { say: 'kikuchi', t: '出ようや、カミナリ杯' },
         { say: 'kudo', t: '……おう。やられっぱなしじゃ、筋が通らねえ' },
-        { say: 'wanaka', t: '臥薪嘗胆！ この屈辱、必ず晴らしましょう！' },
+        { say: 'wanaka', t: '{臥薪嘗胆|がしんしょうたん}！ この屈辱、必ず晴らしましょう！' },
         { say: 'iwayama', t: 'おいも出るばい！' },
         { say: 'dewa', t: 'しゃあないなあ、付き合っちゃるよ' },
         { say: 'kurusu', t: '……俺の本気、見せる時が来たみたいっすね' },
