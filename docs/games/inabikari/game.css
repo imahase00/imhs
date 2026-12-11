@@ -14,11 +14,14 @@ body { display: flex; align-items: center; justify-content: center; font: 16px/1
 #ui { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: center; pointer-events: none; }
 #ui > * { pointer-events: auto; }
 .menu { width: 100%; display: flex; flex-direction: column; gap: 10px; padding: 16px 18px 28px; background: linear-gradient(#0000, #000d 25%); }
-.menu p { margin: 0 0 4px; padding: 10px 12px; background: #10141ee6; border: 1px solid #3a4660; border-radius: 6px; font-size: 15px; }
+.menu p { white-space: pre-line; margin: 0 0 4px; padding: 10px 12px; background: #10141ee6; border: 1px solid #3a4660; border-radius: 6px; font-size: 15px; }
 .menu b { font-size: 18px; color: #ffd84a; }
 .menu button, .menu .btn { font: inherit; font-size: 19px; color: #fff; background: #2a3a8a; border: 2px solid #b0c0ff; border-radius: 10px; padding: 12px 10px; text-align: center; text-decoration: none; cursor: pointer; }
 .menu button small { display: block; font-size: 13px; color: #c8d0f0; }
 .menu .ghost { background: #2a2c36; border-color: #6a6e80; }
+/* 町のセーブのボタン（下の画面の右上） */
+.savebtn { position: absolute; right: 4px; top: 4px; z-index: 2; font: inherit; font-size: 13px; line-height: 1; color: #fff; background: #2a3a8ae6; border: 2px solid #b0c0ff; border-radius: 6px; padding: 6px 9px; cursor: pointer; }
+.savebtn[hidden] { display: none; }
 .back { position: absolute; right: 2px; top: 1px; width: 26px; height: 20px; display: flex; align-items: center; justify-content: center; color: #c8d0e8; text-decoration: none; font-size: 15px; background: #0008; border-radius: 4px; z-index: 2; }
 /* セリフ: 端末の読みやすい文字で上の画面に重ねる（1u = 画面の幅 / 240）。顔があるときは、顔の右から書きはじめて下へ回りこむ */
 .talk { --u: calc(100cqw / 240); position: absolute; left: 0; top: 0; width: 100%; height: 29.231%; overflow: hidden; pointer-events: none;

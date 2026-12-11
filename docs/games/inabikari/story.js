@@ -110,7 +110,7 @@ export const LOOKS_AT = {
 // 台本の命令:
 //   { say: 人, t: 文, face?: 顔 }  会話 / { think: 人, t } 心の声 / { sys: 文 } 説明 / { caption: 文 } 暗転して文字
 //   { fade: 'out' | 'in' } / { bg: 一枚絵 | null } / { warp: [場所, x, y, 向き] } / { step: 次の場面 } / { set: しるし }
-//   { sfx: 音 } / { wait: 秒 } / { anim: 名前 } / { save: true } / { bgmove: 人, to: [x, y], speed }（一枚絵の上で歩く）
+//   { sfx: 音 } / { wait: 秒 } / { anim: 名前 } / { savePrompt: 文 }（はい・いいえでセーブをすすめる。章の切れ目で使う） / { bgmove: 人, to: [x, y], speed }（一枚絵の上で歩く）
 //   { move: 人, to: [x, y] | 'hero', speed, leave }（leave: 去るとき。画面から消えて2秒で先へ）
 //   { ask: 問い, yes: 台本, no: 台本 }（はい・いいえ） / { match: 試合, lose: 負けたときの台本 }
 export const STEPS = {
@@ -695,8 +695,10 @@ export const STEPS = {
         { say: 'yoneno', t: 'みんな……！' },
         { say: 'yoneno', t: 'よーし！ 目指すは、カミナリ杯優勝ばい！！', face: 'yoneno-shout' },
         { say: 'all', t: 'おおーーっ！！' },
-        { fade: 'out' }, { caption: '第一章 〜伝説のはじまり〜\nおわり' }, { caption: '第二章は準備中です' },
-        { step: 'ch1_end' }, { warp: ['school', 4, 17, 'down'] }, { fade: 'in' },
+        { fade: 'out' }, { caption: '第一章 〜伝説のはじまり〜\nおわり' },
+        { step: 'ch1_end' }, { warp: ['school', 4, 17, 'down'] },
+        { savePrompt: '第一章 クリア！\nここまでの記録をセーブしますか？' },
+        { caption: '第二章は準備中です' }, { fade: 'in' },
       ],
     },
     lock: { 'グラウンドへ': 'みんな、うつむいとる……。なんか声かけな' },

@@ -898,9 +898,16 @@ await step('イナビカリ α版: 7本目から起動 → タイトル → は�
   await P.go(3, 12);
   assert.deepEqual(await P.state(), { place: 'town', cell: [3, 17], step: 'd1_town' }, '部屋を出ると通学路');
   await page.screenshot({ path: join(OUT, 'e2e-inabikari-town.png') });
-  // 保存されていて、つづきから町で再開できる
+  // 勝手には保存しない。セーブのボタンでセーブすると、つづきから町で再開できる
   await page.waitForFunction(() => !window.__ib.busy, { timeout: 5000 });
-  await sleep(500);
+  assert.equal(await page.evaluate(async () => !!(await (await import('../../shared/storage.js')).loadSave('inabikari'))), false, 'セーブするまでは保存されない');
+  await page.waitForSelector('#savebtn:not([hidden])');
+  await page.tap('#savebtn');
+  await P.until(() => window.__ib.asking);
+  assert.equal(await page.$$eval('#ui button', (b) => b.map((x) => x.textContent).join('/')), 'はい/いいえ');
+  await page.$$eval('#ui button', (b) => b[0].click());
+  await P.until(() => !window.__ib.asking && !window.__ib.busy);
+  await sleep(300);
   await page.reload({ waitUntil: 'networkidle0' });
   await page.waitForFunction(() => window.__ib?.mode === 'title', { timeout: 15000 });
   assert.match(await page.$eval('#ui button', (b) => b.textContent), /つづきから.*1日目 朝・通学路/);
@@ -909,6 +916,16 @@ await step('イナビカリ α版: 7本目から起動 → タイトル → は�
   await sleep(600);
   assert.deepEqual(await P.state(), { place: 'town', cell: [3, 17], step: 'd1_town' });
   assert.equal(await page.evaluate(() => window.__ib.busy), false, '見た会話はくり返さない');
+  // はじめから遊んでも、セーブしなければ前のセーブは残る
+  await page.reload({ waitUntil: 'networkidle0' });
+  await page.waitForFunction(() => window.__ib?.mode === 'title', { timeout: 15000 });
+  await page.$$eval('#ui button', (b) => b[1].click());
+  await page.$$eval('#ui button', (b) => b[0].click());
+  await page.waitForFunction(() => window.__ib.msg, { timeout: 5000 });
+  assert.equal(await page.evaluate(() => window.__ib.save.step), 'd1_room');
+  await page.reload({ waitUntil: 'networkidle0' });
+  await page.waitForFunction(() => window.__ib?.mode === 'title', { timeout: 15000 });
+  assert.match(await page.$eval('#ui button', (b) => b.textContent), /つづきから.*1日目 朝・通学路/, 'はじめからにしても、セーブしなければ上書きされない');
   // ミニゲーム: 部室のあとのセーブから。グラウンドで菊池に話しかける → 説明つきの試合 → 勝つと会話に戻って次の場面
   await page.evaluate(async () => {
     const st = await import('../../shared/storage.js');
@@ -952,7 +969,11 @@ await step('イナビカリ α版: 7本目から起動 → タイトル → は�
   await playMatch(page, { maxSec: 480 });
   await P.until(() => window.__ib.save.step === 'd6_club' && !window.__ib.busy);
   // 次の日の部室: 菊池に話しかけると若杉が入部して、第一章のおわり
-  await P.tapCell(3, 6); await P.until(() => window.__ib.save.step === 'ch1_end' && !window.__ib.busy);
+  await P.tapCell(3, 6); await P.until(() => window.__ib.asking);
+  assert.match(await page.evaluate(() => window.__ib.asking), /第一章 クリア/, '章の切れ目でセーブをすすめる');
+  await page.$$eval('#ui button', (b) => b[0].click());
+  await P.until(() => window.__ib.save.step === 'ch1_end' && !window.__ib.busy);
+  assert.equal(await page.evaluate(async () => (await (await import('../../shared/storage.js')).loadSave('inabikari')).data.step), 'ch1_end', '第一章のおわりでセーブされる');
   assert.deepEqual(await P.state(), { place: 'school', cell: [4, 17], step: 'ch1_end' }, '第一章のおわり');
   await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.tap('#game .back')]);
   // 必殺技と試合デモは確認ページで

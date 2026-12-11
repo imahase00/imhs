@@ -96,7 +96,7 @@ async function run(cmds) {
   field.stop();
   try { for (const c of norm(cmds)) await exec(c); }
   finally { busy--; }
-  if (!busy) { await persist(); await checkEnter(); }
+  if (!busy) await checkEnter();
 }
 // はい・いいえ（下の画面にボタンを出す）
 function choose(text) {
@@ -135,7 +135,7 @@ async function exec(c) {
   if (c.move) return field.moveActor(c.move, c.to, c.speed, c.leave);
   if (c.turn) { const a = field.actor(c.turn); if (a) a.dir = c.dir; return; }
   if (c.hero) return field.placeHero(...c.hero);
-  if (c.save) return persist();
+  if (c.savePrompt) return savePrompt(c.savePrompt);
 }
 // 出来事: 場面に入ったとき（場面ごと・場所ごとに1回）
 async function checkEnter() {
@@ -185,7 +185,7 @@ async function useLink(l) {
     await tween(0.25, (k) => { scene.fade = 1 - k; });
   } finally {
     busy--;
-    if (!busy) { await persist(); await checkEnter(); }
+    if (!busy) await checkEnter();
   }
 }
 // 試合: 勝つまでくり返す（負けたら lose の台本を流して、説明なしでもう一度）。台本で進む試合（負けイベント）は1回で先へ
@@ -391,7 +391,7 @@ function showTitle(hasSave) {
   }
   box.append(button('はじめから', () => {
     if (!hasSave) { startGame(true); return; }
-    confirmBox('いまのデータは消えて、はじめからになります。よろしいですか？', () => startGame(true), () => showTitle(true));
+    confirmBox('はじめから遊びます。\nセーブするまでは、いまのセーブデータは消えません。', () => startGame(true), () => showTitle(true));
   }));
   ui.append(box);
 }
@@ -410,35 +410,42 @@ async function startGame(fresh) {
   scene.fade = 1;
   enterPlace(save.place, save.x, save.y, save.dir);
   await tween(0.4, (k) => { scene.fade = 1 - k; });
-  await persist();
   await checkEnter();
 }
 
-// --- 保存 ---
-let saving = false, dirty = false, lastJson = '';
-async function persist() {
-  if (!save || blocked || mode !== 'field') return;
-  const [x, y] = field.cell();
-  if (field.M?.walk[y]?.[x] && !busy) { save.place = field.place; save.x = x; save.y = y; save.dir = field.hero.dir; }
-  dirty = true;
-  if (saving) return;
+// --- セーブ（手動だけ。勝手には保存しない。アプリを閉じたら、最後にセーブしたところから） ---
+let saving = false, hasRecord = false, savedKey = null;
+const progressKey = () => (save ? JSON.stringify([save.step, save.flags]) : null);
+const unsaved = () => !!save && mode !== 'title' && mode !== 'boot' && progressKey() !== savedKey;
+async function writeNow() {
+  if (!save || blocked || saving) return false;
+  if (!busy) { const [x, y] = field.cell(); if (field.M?.walk[y]?.[x]) { save.place = field.place; save.x = x; save.y = y; save.dir = field.hero.dir; } }
   saving = true;
   try {
-    while (dirty && !blocked) {
-      dirty = false;
-      const snap = structuredClone(save);
-      const json = JSON.stringify(snap);
-      if (json === lastJson) continue;
-      try {
-        rev = await writeSave(GAME_ID, { schema: SCHEMA, data: snap, summary: summary(snap) }, rev);
-        lastJson = json;
-      } catch (e) {
-        if (e instanceof ConflictError) { blocked = true; fatal('データが更新されました', '別の画面でこのゲームのデータが更新されました。上書きを防ぐため、保存を止めています。再読み込みしてください。'); }
-        else { showToast('保存できませんでした'); console.warn('save failed', e); }
-        break;
-      }
-    }
+    const snap = structuredClone(save);
+    rev = await writeSave(GAME_ID, { schema: SCHEMA, data: snap, summary: summary(snap) }, rev);
+    hasRecord = true; savedKey = JSON.stringify([snap.step, snap.flags]);
+    return true;
+  } catch (e) {
+    if (e instanceof ConflictError) { blocked = true; fatal('データが更新されました', '別の画面でこのゲームのデータが更新されました。上書きを防ぐため、セーブを止めています。再読み込みしてください。'); }
+    else { console.warn('save failed', e); }
+    return false;
   } finally { saving = false; }
+}
+const saveQuestion = (lead) => `${lead}${hasRecord ? '\n（前のセーブは上書きされます）' : ''}`;
+// 町でセーブのボタンを押したとき
+async function saveMenu() {
+  if (busy || mode !== 'field' || msg || caption) return;
+  busy++; field.stop();
+  try {
+    if (!(await choose(saveQuestion('ここまでの記録をセーブしますか？')))) return;
+    showToast((await writeNow()) ? 'セーブしました' : 'セーブできませんでした');
+  } finally { busy--; }
+}
+// 章の切れ目など、ゲームのほうからセーブをすすめる（台本の { savePrompt: 文 }）
+async function savePrompt(text) {
+  if (!(await choose(saveQuestion(text)))) return;
+  await say('sys', null, (await writeNow()) ? 'セーブしました。' : 'セーブできませんでした。');
 }
 function showToast(text) { toast = { text, t: 2.5 }; }
 function fatal(title, text) {
@@ -475,9 +482,23 @@ function frame(now) {
   if (amb) { ambT -= dt; if (ambT <= 0) { sfx(amb); ambT = 2.6; } } else ambT = 0.8;
   drawTop();
   drawScene(dt);
+  const canSave = mode === 'field' && !busy && !msg && !caption && !blocked;
+  if (saveBtn.hidden === canSave) saveBtn.hidden = !canSave;
   requestAnimationFrame(frame);
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') persist(); last = performance.now(); });
+document.addEventListener('visibilitychange', () => { last = performance.now(); });
+// セーブのボタン（町を歩けるときだけ出す）
+const saveBtn = $('#savebtn');
+saveBtn.onclick = () => { unlockAudio(); sfx('ok'); saveMenu(); };
+// セーブしていない進み具合があるときは、ランチャーへ戻る前に確かめる
+$('#game .back').addEventListener('click', (e) => {
+  if (!unsaved() || blocked) return;
+  e.preventDefault();
+  if (busy || msg || caption || mode !== 'field') { if (confirm('セーブしていない進み具合は消えます。ランチャーへ戻りますか？')) location.href = e.currentTarget.href; return; }
+  const href = e.currentTarget.href;
+  busy++; field.stop();
+  choose('セーブしていない進み具合は消えます。\nランチャーへ戻りますか？').then((yes) => { busy--; if (yes) location.href = href; });
+});
 
 // --- 起動 ---
 async function boot() {
@@ -504,7 +525,8 @@ async function boot() {
   if (rec) {
     rev = rec.rev;
     const u = upgrade(rec.data, rec.schema);
-    if (u.ok) { save = u.data; hasSave = true; }
+    if (u.ok) { save = u.data; hasSave = true; savedKey = progressKey(); }
+    hasRecord = true;
   }
   showTitle(hasSave);
   initServiceWorker('../../sw.js', { onUpdate: () => showToast('新しい版を準備しました') }).catch(() => {});
